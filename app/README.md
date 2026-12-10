@@ -61,6 +61,10 @@ um .zip; extraia e instale no celular (permitindo "fontes desconhecidas").
 O release é assinado com a chave de debug, o que basta para uso pessoal. No
 celular, ajuste em Configurações o endereço do backend para o IP do computador
 na rede local (ex.: `http://192.168.0.10:5080`); `10.0.2.2` só vale no emulador.
+O backend precisa aceitar conexões da rede: rode com
+`dotnet run --project src/BookTok.Api --launch-profile lan` (no Windows, permita
+a porta 5080 no firewall quando ele perguntar). Use "Testar conexão" em
+Configurações para conferir antes de converter.
 
 ## Estrutura
 

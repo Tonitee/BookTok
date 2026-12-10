@@ -34,6 +34,8 @@ flutter run
 # Backend
 cd backend
 dotnet run --project src/BookTok.Api   # http://localhost:5080
+# Para usar no celular (mesma rede Wi-Fi), aceite conexões da rede:
+dotnet run --project src/BookTok.Api --launch-profile lan   # http://0.0.0.0:5080
 dotnet test
 ```
 
