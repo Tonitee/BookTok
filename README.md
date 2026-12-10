@@ -15,7 +15,7 @@ backend/  # API ASP.NET Core (.NET 10)
 | Etapa | O quê | Onde | Status |
 |---|---|---|---|
 | 1 | Base do repositório e biblioteca local (importar PDF, EPUB, CBZ, CBR) | app + backend | ✅ |
-| 2 | Leitor completo de PDF, EPUB e CBZ/CBR | app | ⏳ |
+| 2 | Leitor completo de PDF, EPUB e CBZ/CBR | app + backend (CBR→CBZ) | ✅ |
 | 3 | Catálogo (Open Library, Google Books, Comic Vine), só informações e capas | backend + app | ⏳ |
 | 4 | Conversor de PDF para EPUB | backend | ⏳ |
 | 5 | Leitura guiada de quadrinhos, com zoom nos quadros e balões na ordem de leitura | app | ⏳ |
@@ -41,6 +41,7 @@ Endpoints atuais do backend:
 
 - `GET /health`: verificação de saúde
 - `GET /api/status`: versão da API e recursos disponíveis
+- `POST /api/conversions/cbr-to-cbz`: converte CBR (RAR) em CBZ
 - `GET /openapi/v1.json`: especificação OpenAPI (só em desenvolvimento)
 
 Mais detalhes em [app/README.md](app/README.md) e [backend/README.md](backend/README.md).

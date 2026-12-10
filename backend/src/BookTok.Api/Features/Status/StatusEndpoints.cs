@@ -26,6 +26,7 @@ public static class StatusEndpoints
             Features: new Dictionary<string, bool>
             {
                 ["catalog"] = false,
+                ["cbrToCbz"] = true,
                 ["pdfToEpub"] = false,
             });
     }

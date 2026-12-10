@@ -1,10 +1,17 @@
+using BookTok.Api.Features.Conversion;
 using BookTok.Api.Features.Status;
+using Microsoft.AspNetCore.Http.Features;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOpenApi();
 builder.Services.AddHealthChecks();
 builder.Services.AddProblemDetails();
+builder.Services.AddConversion();
+
+// Uploads grandes (quadrinhos e PDFs).
+builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = ConversionEndpoints.MaxUploadBytes);
+builder.Services.Configure<FormOptions>(o => o.MultipartBodyLengthLimit = ConversionEndpoints.MaxUploadBytes);
 
 // O app Flutter roda fora do navegador, mas liberamos CORS em desenvolvimento
 // para facilitar testes com ferramentas web.
@@ -13,7 +20,11 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
-app.UseExceptionHandler();
+app.UseExceptionHandler(new ExceptionHandlerOptions
+{
+    // Requisições malformadas (ex.: upload sem arquivo) são erro do cliente.
+    StatusCodeSelector = ex => ex is BadHttpRequestException bad ? bad.StatusCode : StatusCodes.Status500InternalServerError,
+});
 
 if (app.Environment.IsDevelopment())
 {
@@ -25,9 +36,9 @@ app.MapHealthChecks("/health");
 
 var api = app.MapGroup("/api");
 api.MapStatusEndpoints();
-// Próximas etapas:
+api.MapConversionEndpoints();
+// Próxima etapa:
 // api.MapCatalogEndpoints();     // etapa 3: Open Library, Google Books, Comic Vine
-// api.MapConversionEndpoints();  // etapa 4: PDF -> EPUB
 
 app.Run();
 

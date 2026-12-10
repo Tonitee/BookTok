@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../domain/library_item.dart';
+import '../../reader/reader_launcher.dart';
 import '../library_controller.dart';
 import 'library_item_card.dart';
 
@@ -79,12 +80,12 @@ class _ItemDetails extends StatelessWidget {
             FilledButton.icon(
               onPressed: () {
                 Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('O leitor chega na próxima etapa.')),
-                );
+                openReader(context, item);
               },
               icon: const Icon(Icons.chrome_reader_mode_outlined),
-              label: const Text('Ler'),
+              label: Text(item.progress == null
+                  ? 'Ler'
+                  : 'Continuar (${(item.progress!.fraction * 100).round()}%)'),
             ),
             const SizedBox(height: 8),
             Row(

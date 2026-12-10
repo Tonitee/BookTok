@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -7,10 +8,11 @@ import 'package:path/path.dart' as p;
 import 'data/library_repository.dart';
 import 'domain/book_format.dart';
 import 'domain/library_item.dart';
+import 'domain/reading_progress.dart';
 
 enum LibraryFilter { all, books, comics }
 
-enum LibrarySort { recent, title }
+enum LibrarySort { recent, lastRead, title }
 
 /// Resumo de uma importação em lote, para a mensagem ao usuário.
 class ImportSummary {
@@ -22,10 +24,16 @@ class ImportSummary {
   bool get isEmpty => added == 0 && duplicates == 0 && failed.isEmpty;
 }
 
+/// Gera a capa de um PDF (PNG). Injetado para não depender do PDFium nos
+/// testes.
+typedef PdfCoverRenderer = Future<Uint8List?> Function(String path);
+
 class LibraryController extends ChangeNotifier {
-  LibraryController(this.repository);
+  LibraryController(this.repository, {this.pdfCoverRenderer});
 
   final LibraryRepository repository;
+  final PdfCoverRenderer? pdfCoverRenderer;
+  final _coverAttempts = <String>{};
 
   List<LibraryItem> _items = const [];
   bool _loading = true;
@@ -59,6 +67,9 @@ class LibraryController extends ChangeNotifier {
     switch (_sort) {
       case LibrarySort.recent:
         list.sort((a, b) => b.addedAt.compareTo(a.addedAt));
+      case LibrarySort.lastRead:
+        final epoch = DateTime.fromMillisecondsSinceEpoch(0);
+        list.sort((a, b) => (b.progress?.updatedAt ?? epoch).compareTo(a.progress?.updatedAt ?? epoch));
       case LibrarySort.title:
         list.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
     }
@@ -74,6 +85,27 @@ class LibraryController extends ChangeNotifier {
     _items = await repository.loadAll();
     _loading = false;
     notifyListeners();
+    unawaited(_generateMissingPdfCovers());
+  }
+
+  /// PDFs não têm capa embutida: renderiza a primeira página.
+  Future<void> _generateMissingPdfCovers() async {
+    final render = pdfCoverRenderer;
+    if (render == null) return;
+    final pending = _items
+        .where((i) => i.format == BookFormat.pdf && i.coverFileName == null && _coverAttempts.add(i.id))
+        .toList();
+    for (final item in pending) {
+      final png = await render(fileFor(item).path);
+      if (png == null) continue;
+      try {
+        await repository.setCover(item.id, png, '.png');
+      } on StateError {
+        continue;
+      }
+      _items = await repository.loadAll();
+      notifyListeners();
+    }
   }
 
   void setFilter(LibraryFilter value) {
@@ -157,6 +189,7 @@ class LibraryController extends ChangeNotifier {
       _importing = false;
       notifyListeners();
     }
+    unawaited(_generateMissingPdfCovers());
     return ImportSummary(added: added, duplicates: duplicates, failed: failed);
   }
 
@@ -165,6 +198,24 @@ class LibraryController extends ChangeNotifier {
     await repository.rename(item.id, title);
     _items = await repository.loadAll();
     notifyListeners();
+  }
+
+  /// Salva onde o usuário parou. Atualiza a lista sem bloquear o leitor.
+  Future<void> saveProgress(LibraryItem item, ReadingProgress progress) async {
+    try {
+      await repository.updateProgress(item.id, progress);
+      _items = await repository.loadAll();
+      notifyListeners();
+    } on StateError {
+      // Item removido enquanto estava aberto.
+    }
+  }
+
+  Future<LibraryItem> replaceFile(LibraryItem item, String path, BookFormat format) async {
+    final updated = await repository.replaceFile(item.id, path, format);
+    _items = await repository.loadAll();
+    notifyListeners();
+    return updated;
   }
 
   Future<void> remove(LibraryItem item) async {

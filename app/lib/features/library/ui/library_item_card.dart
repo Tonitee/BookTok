@@ -6,17 +6,19 @@ import '../domain/book_format.dart';
 import '../domain/library_item.dart';
 
 class LibraryItemCard extends StatelessWidget {
-  const LibraryItemCard({super.key, required this.item, required this.cover, required this.onTap});
+  const LibraryItemCard({super.key, required this.item, required this.cover, required this.onTap, this.onLongPress});
 
   final LibraryItem item;
   final File? cover;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return InkWell(
       onTap: onTap,
+      onLongPress: onLongPress,
       borderRadius: BorderRadius.circular(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -29,28 +31,28 @@ class LibraryItemCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                   child: CoverImage(item: item, cover: cover),
                 ),
-                Positioned(
-                  top: 6,
-                  right: 6,
-                  child: FormatBadge(format: item.format),
-                ),
+                Positioned(top: 6, right: 6, child: FormatBadge(format: item.format)),
+                if (item.progress != null)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: ClipRRect(
+                      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(12)),
+                      child: LinearProgressIndicator(value: item.progress!.fraction, minHeight: 4),
+                    ),
+                  ),
               ],
             ),
           ),
           const SizedBox(height: 8),
+          Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleSmall),
           Text(
-            item.title,
-            maxLines: 2,
+            item.author ?? '',
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.titleSmall,
+            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
           ),
-          if (item.author != null)
-            Text(
-              item.author!,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-            ),
         ],
       ),
     );
@@ -123,14 +125,8 @@ class FormatBadge extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: scheme.surface.withValues(alpha: 0.9),
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        format.label,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.bold),
-      ),
+      decoration: BoxDecoration(color: scheme.surface.withValues(alpha: 0.9), borderRadius: BorderRadius.circular(6)),
+      child: Text(format.label, style: Theme.of(context).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.bold)),
     );
   }
 }

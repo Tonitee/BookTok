@@ -1,6 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Acesso ao backend BookTok (catálogo e conversões). -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="BookTok"
+        android:usesCleartextTraffic="true"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
