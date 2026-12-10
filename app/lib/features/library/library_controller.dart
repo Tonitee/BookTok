@@ -127,16 +127,34 @@ class LibraryController extends ChangeNotifier {
   }
 
   /// Abre o seletor de arquivos do sistema e importa o que for escolhido.
+  /// No Android e no iOS o seletor do sistema filtra por tipo MIME/UTI, e
+  /// .cbz/.cbr não têm um registrado: com filtro, os quadrinhos aparecem
+  /// desabilitados. Nessas plataformas o seletor abre sem filtro e a extensão
+  /// é conferida depois.
+  @visibleForTesting
+  static bool systemPickerFiltersComics(TargetPlatform platform) =>
+      platform != TargetPlatform.android && platform != TargetPlatform.iOS;
+
   Future<ImportSummary> pickAndImport() async {
-    final picked = await FilePicker.pickFiles(
+    final filterBySystem = systemPickerFiltersComics(defaultTargetPlatform);
+    final all = await FilePicker.pickFiles(
       dialogTitle: 'Importar livros e quadrinhos',
-      type: FileType.custom,
-      allowedExtensions: BookFormat.allowedExtensions,
+      type: filterBySystem ? FileType.custom : FileType.any,
+      allowedExtensions: filterBySystem ? BookFormat.allowedExtensions : null,
     );
-    if (picked.isEmpty) return const ImportSummary();
+    if (all.isEmpty) return const ImportSummary();
+
+    final failed = <String>[];
+    final picked = <PlatformFile>[];
+    for (final file in all) {
+      if (BookFormat.fromPath(file.name) != null) {
+        picked.add(file);
+      } else {
+        failed.add('${file.name} (formato não suportado)');
+      }
+    }
 
     final sources = <({String path, String name, bool temp})>[];
-    final failed = <String>[];
     for (final file in picked) {
       final path = file.path;
       if (path != null) {
