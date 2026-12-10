@@ -80,18 +80,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
       title: widget.item.title,
       backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
       progress: ready
-          ? ReaderProgressRow(
-              value: _page - 1,
-              count: _pageCount,
-              label: '$_page',
-              divisions: false,
-              previousTooltip: 'Página anterior',
-              nextTooltip: 'Próxima página',
-              onPrevious: _page > 1 ? () => _goTo(_page - 1) : null,
-              onNext: _page < _pageCount ? () => _goTo(_page + 1) : null,
-              onChanged: (v) => setState(() => _page = v + 1),
-              onChangeEnd: (v) => _goTo(v + 1),
-            )
+          ? ReaderPageLine(value: _page - 1, count: _pageCount, onSeek: (v) => _goTo(v + 1))
           : null,
       actions: [
         if (_outline.isNotEmpty) IconButton(tooltip: 'Sumário', icon: const Icon(Icons.toc), onPressed: _showOutline),
@@ -99,16 +88,6 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
           tooltip: 'Ir para a página',
           icon: const Icon(Icons.numbers),
           onPressed: ready ? _askPage : null,
-        ),
-        IconButton(
-          tooltip: 'Primeira página',
-          icon: const Icon(Icons.first_page),
-          onPressed: ready && _page > 1 ? () => _goTo(1) : null,
-        ),
-        IconButton(
-          tooltip: 'Última página',
-          icon: const Icon(Icons.last_page),
-          onPressed: ready && _page < _pageCount ? () => _goTo(_pageCount) : null,
         ),
       ],
       child: PdfViewer.file(

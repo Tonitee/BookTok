@@ -156,30 +156,19 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
         visible: _chrome,
         title: widget.item.title,
         backgroundColor: colors.background,
-        style: ReaderOverlayStyle(background: colors.bar.withValues(alpha: 0.96), foreground: colors.text),
+        style: ReaderOverlayStyle(background: colors.bar.withValues(alpha: 0.6), foreground: colors.text),
         progress: doc == null
             ? null
-            : ReaderProgressRow(
+            : ReaderPageLine(
                 value: _chapter,
                 count: doc.chapterCount,
-                label: 'Capítulo ${_chapter + 1}',
-                previousTooltip: 'Capítulo anterior',
-                nextTooltip: 'Próximo capítulo',
-                onPrevious: _chapter > 0 ? () => _goToChapter(_chapter - 1) : null,
-                onNext: _chapter < doc.chapterCount - 1 ? () => _goToChapter(_chapter + 1) : null,
-                onChanged: _goToChapter,
+                semanticLabel: 'Capítulo',
+                onSeek: _goToChapter,
               ),
         actions: [
           if (doc != null && doc.toc.isNotEmpty)
             IconButton(tooltip: 'Sumário', icon: const Icon(Icons.toc), onPressed: () => _showToc(doc)),
           IconButton(tooltip: 'Aparência', icon: const Icon(Icons.text_fields), onPressed: _showAppearance),
-          IconButton(
-            tooltip: 'Tema de leitura',
-            icon: Icon(settings.readerTheme == ReaderTheme.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
-            onPressed: () => settings.setReaderTheme(
-              settings.readerTheme == ReaderTheme.dark ? ReaderTheme.light : ReaderTheme.dark,
-            ),
-          ),
         ],
         child: switch ((doc, _error)) {
           (_, final Object e) => Center(child: Text('Não foi possível abrir o EPUB.\n$e', textAlign: TextAlign.center)),

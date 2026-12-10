@@ -72,7 +72,7 @@ void main() {
     expect(find.text('1/2'), findsOneWidget);
     expect(find.textContaining('Uma noite destas', findRichText: true), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Próximo capítulo'));
+    await tester.tap(find.text('Próximo capítulo'));
     await tester.pump(const Duration(milliseconds: 500));
     await settleIo(tester);
     expect(find.text('2/2'), findsOneWidget);

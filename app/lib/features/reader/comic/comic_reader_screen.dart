@@ -282,16 +282,11 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
       backgroundColor: Colors.black,
       progress: archive == null
           ? null
-          : ReaderProgressRow(
+          : ReaderPageLine(
               value: _page,
               count: archive.pageCount,
-              label: '${_page + 1}',
               rightToLeft: rtl,
-              previousTooltip: 'Página anterior',
-              nextTooltip: 'Próxima página',
-              onPrevious: _page > 0 ? () => _goTo(_page - 1) : null,
-              onNext: _page < archive.pageCount - 1 ? () => _goTo(_page + 1) : null,
-              onChanged: (v) => _goTo(v, animate: false),
+              onSeek: (v) => _goTo(v, animate: false),
             ),
       actions: [
         if (archive != null) ...[
@@ -324,11 +319,6 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
               setState(() => _step = 0);
               _analyzeAround(_page);
             },
-          ),
-          IconButton(
-            tooltip: 'Primeira página',
-            icon: const Icon(Icons.first_page),
-            onPressed: _page > 0 ? () => _goTo(0, animate: false) : null,
           ),
         ],
       ],
@@ -397,7 +387,7 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
             if (guided && _layoutOf(_page) == null)
               Positioned(
                 right: 16,
-                bottom: MediaQuery.paddingOf(context).bottom + (_chrome ? 160 : 16),
+                bottom: MediaQuery.paddingOf(context).bottom + (_chrome ? 96 : 16),
                 child: const _Badge(text: 'Analisando quadros…', busy: true),
               )
             else if (guided && _chrome)
