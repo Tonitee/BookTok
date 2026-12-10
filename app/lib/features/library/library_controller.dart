@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
+import '../../core/backend_client.dart';
 import 'data/library_repository.dart';
 import 'domain/book_format.dart';
 import 'domain/library_item.dart';
@@ -216,6 +217,37 @@ class LibraryController extends ChangeNotifier {
     _items = await repository.loadAll();
     notifyListeners();
     return updated;
+  }
+
+  /// Converte um PDF em EPUB no backend e adiciona o EPUB como item novo,
+  /// reaproveitando a capa do PDF.
+  Future<LibraryItem> convertPdfToEpub(LibraryItem pdf, BackendClient backend) async {
+    final bytes = await backend.convertFile(
+      '/api/conversions/pdf-to-epub',
+      fileFor(pdf),
+      fileName: pdf.originalName,
+      fields: {
+        'title': pdf.title,
+        if (pdf.author != null) 'author': pdf.author!,
+      },
+    );
+    final name = '${p.basenameWithoutExtension(pdf.originalName)}.epub';
+    final tmpDir = await Directory.systemTemp.createTemp('booktok_epub_');
+    try {
+      final tmp = File(p.join(tmpDir.path, name));
+      await tmp.writeAsBytes(bytes, flush: true);
+      final result = await repository.importFile(tmp.path, originalName: name);
+      var item = result.item;
+      final pdfCover = coverFor(pdf);
+      if (item.coverFileName == null && pdfCover != null && await pdfCover.exists()) {
+        item = await repository.setCover(item.id, await pdfCover.readAsBytes(), p.extension(pdfCover.path));
+      }
+      _items = await repository.loadAll();
+      notifyListeners();
+      return item;
+    } finally {
+      await tmpDir.delete(recursive: true);
+    }
   }
 
   Future<void> remove(LibraryItem item) async {

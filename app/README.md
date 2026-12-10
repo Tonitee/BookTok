@@ -17,6 +17,10 @@ detalhes com capa, ficha, assuntos, descrição e link para a fonte.
 | EPUB | capítulos na ordem do livro, sumário (EPUB 2 e 3), links internos, tamanho do texto, temas claro/sépia/escuro |
 | CBZ/CBR | uma página por vez, pinça e toque duplo para zoom, toque nas laterais para virar, modo mangá (direita→esquerda) |
 
+**PDF → EPUB:** nos detalhes de um PDF (segure o item), "Converter para EPUB" envia
+o arquivo ao backend e adiciona o EPUB à biblioteca com a mesma capa. O PDF
+original continua lá.
+
 O progresso de leitura é salvo automaticamente e aparece como barra no cartão.
 Tocar num item abre o leitor; segurar abre os detalhes.
 

@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/backend_client.dart';
+import '../domain/book_format.dart';
 import '../domain/library_item.dart';
 import '../../reader/reader_launcher.dart';
 import '../library_controller.dart';
@@ -87,6 +89,14 @@ class _ItemDetails extends StatelessWidget {
                   ? 'Ler'
                   : 'Continuar (${(item.progress!.fraction * 100).round()}%)'),
             ),
+            if (item.format == BookFormat.pdf) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () => _convertToEpub(context, controller),
+                icon: const Icon(Icons.transform),
+                label: const Text('Converter para EPUB'),
+              ),
+            ],
             const SizedBox(height: 8),
             Row(
               children: [
@@ -136,6 +146,42 @@ class _ItemDetails extends StatelessWidget {
     if (newTitle == null || newTitle.trim().isEmpty) return;
     await controller.rename(item, newTitle);
     if (context.mounted) Navigator.pop(context);
+  }
+
+  Future<void> _convertToEpub(BuildContext context, LibraryController controller) async {
+    final backend = context.read<BackendClient>();
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const AlertDialog(
+        content: Row(
+          children: [
+            CircularProgressIndicator(),
+            SizedBox(width: 20),
+            Expanded(child: Text('Convertendo para EPUB…')),
+          ],
+        ),
+      ),
+    );
+
+    try {
+      final epub = await controller.convertPdfToEpub(item, backend);
+      navigator.pop(); // diálogo
+      navigator.pop(); // detalhes
+      messenger.showSnackBar(SnackBar(
+        content: Text('"${epub.title}" adicionado como EPUB.'),
+        action: SnackBarAction(label: 'Ler', onPressed: () => openReader(navigator.context, epub)),
+      ));
+    } on BackendException catch (e) {
+      navigator.pop();
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (e) {
+      navigator.pop();
+      messenger.showSnackBar(SnackBar(content: Text('Falha na conversão: $e')));
+    }
   }
 
   Future<void> _remove(BuildContext context, LibraryController controller) async {

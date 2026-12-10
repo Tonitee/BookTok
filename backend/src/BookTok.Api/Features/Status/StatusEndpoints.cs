@@ -27,7 +27,7 @@ public static class StatusEndpoints
             {
                 ["catalog"] = true,
                 ["cbrToCbz"] = true,
-                ["pdfToEpub"] = false,
+                ["pdfToEpub"] = true,
             });
     }
 }
