@@ -6,7 +6,9 @@ plugins {
 
 android {
     namespace = "com.booktok.booktok"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications 23 exige compilar com a API 37 ou mais nova
+    // (não muda o targetSdk nem o minSdk).
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
