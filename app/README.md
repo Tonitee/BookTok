@@ -24,7 +24,10 @@ original continua lá.
 **Leitura guiada (quadrinhos):** o botão de foco na barra do leitor liga o modo
 quadro a quadro. Cada página é analisada no próprio aparelho (num isolate, sem
 rede): o app acha os quadros pelas calhas de fundo entre eles (corte XY
-recursivo) e os balões como áreas claras fechadas com texto escuro dentro. Cada
+recursivo) e os balões como áreas quase brancas e sem cor, fechadas, com
+letreiro dentro (glifos escuros de altura parecida, alinhados em linhas). Na
+dúvida o app não marca balão: pele clara, nuvens ou roupas brancas com traços
+soltos não contam, e nesse caso o zoom fica só no quadro. Cada
 toque à direita (ou →, espaço, PageDown) mostra a página inteira, depois cada
 quadro e, se o balão for pequeno em relação ao quadro, cada balão, na ordem de
 leitura (direita para a esquerda no modo mangá). Em "O que aproximar" dá para

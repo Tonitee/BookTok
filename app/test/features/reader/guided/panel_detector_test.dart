@@ -1,4 +1,4 @@
-import 'dart:typed_data';
+import 'dart:io';
 
 import 'package:booktok/features/reader/comic/guided/guided_math.dart';
 import 'package:booktok/features/reader/comic/guided/guided_steps.dart';
@@ -38,13 +38,40 @@ img.Image page({
   return image;
 }
 
-LumaGrid gridOf(img.Image image) {
-  final data = Uint8List(image.width * image.height);
-  var i = 0;
-  for (final p in image) {
-    data[i++] = img.getLuminanceRgb(p.r, p.g, p.b).round();
+LumaGrid gridOf(img.Image image) => LumaGrid.fromImage(image);
+
+List<NRect> balloonsOf(PageLayout layout) => [for (final p in layout.panels) ...p.balloons];
+
+/// Balão oval com texto de verdade (fonte bitmap) dentro.
+void textBalloon(img.Image image, int cx, int cy, int rx, int ry, List<String> lines) {
+  img.fillCircle(image, x: cx, y: cy, radius: ry + 3, color: img.ColorRgb8(0, 0, 0));
+  img.fillCircle(image, x: cx, y: cy, radius: ry, color: img.ColorRgb8(255, 255, 255));
+  for (final dx in [-(rx - ry), rx - ry]) {
+    img.fillCircle(image, x: cx + dx, y: cy, radius: ry + 3, color: img.ColorRgb8(0, 0, 0));
   }
-  return LumaGrid(image.width, image.height, data);
+  for (final dx in [-(rx - ry), 0, rx - ry]) {
+    img.fillCircle(image, x: cx + dx, y: cy, radius: ry, color: img.ColorRgb8(255, 255, 255));
+  }
+  img.fillRect(image, x1: cx - (rx - ry), y1: cy - ry, x2: cx + (rx - ry), y2: cy + ry, color: img.ColorRgb8(255, 255, 255));
+  final font = img.arial14;
+  final top = cy - lines.length * 16 ~/ 2;
+  for (var i = 0; i < lines.length; i++) {
+    final width = lines[i].length * 8;
+    img.drawString(image, lines[i], font: font, x: cx - width ~/ 2, y: top + i * 16, color: img.ColorRgb8(0, 0, 0));
+  }
+}
+
+/// Rosto: oval claro (pele ou branco) com olhos, sobrancelhas, nariz e boca.
+void face(img.Image image, int cx, int cy, int r, img.Color skin) {
+  img.fillCircle(image, x: cx, y: cy, radius: r + 3, color: img.ColorRgb8(0, 0, 0));
+  img.fillCircle(image, x: cx, y: cy, radius: r, color: skin);
+  final black = img.ColorRgb8(0, 0, 0);
+  for (final dx in [-r ~/ 3, r ~/ 3]) {
+    img.fillCircle(image, x: cx + dx, y: cy - r ~/ 5, radius: r ~/ 9, color: black); // olhos
+    img.fillRect(image, x1: cx + dx - r ~/ 5, y1: cy - r ~/ 2, x2: cx + dx + r ~/ 5, y2: cy - r ~/ 2 + 3, color: black);
+  }
+  img.drawLine(image, x1: cx, y1: cy - r ~/ 8, x2: cx - r ~/ 10, y2: cy + r ~/ 5, color: black, thickness: 2); // nariz
+  img.fillRect(image, x1: cx - r ~/ 4, y1: cy + r ~/ 2, x2: cx + r ~/ 4, y2: cy + r ~/ 2 + 3, color: black); // boca
 }
 
 void main() {
@@ -110,6 +137,63 @@ void main() {
     final layout = detector.analyze(gridOf(page(panels: grid2x3)));
     expect(layout.panels.every((p) => p.balloons.isEmpty), isTrue);
   });
+
+  group('balões: na dúvida, nenhum', () {
+    img.Image panelPage() => page(panels: [(20, 20, 580, 880)]);
+
+    test('acha balão com letreiro real', () {
+      final image = panelPage();
+      textBalloon(image, 300, 200, 130, 55, ['ONDE VOCE', 'ESTAVA ONTEM?']);
+      final balloons = balloonsOf(detector.analyze(gridOf(image)));
+      expect(balloons, hasLength(1));
+      expect(balloons.single.centerY, closeTo(200 / 900, 0.03));
+    });
+
+    test('rosto com pele clara amarelada não é balão', () {
+      final image = panelPage();
+      face(image, 300, 450, 160, img.ColorRgb8(250, 232, 165));
+      expect(balloonsOf(detector.analyze(gridOf(image))), isEmpty);
+    });
+
+    test('rosto branco (preto e branco) não é balão', () {
+      final image = panelPage();
+      face(image, 300, 450, 160, img.ColorRgb8(255, 255, 255));
+      expect(balloonsOf(detector.analyze(gridOf(image))), isEmpty);
+    });
+
+    test('área branca com poucos traços (roupa, nuvem) não é balão', () {
+      final image = panelPage();
+      img.fillCircle(image, x: 300, y: 450, radius: 140, color: img.ColorRgb8(255, 255, 255));
+      final black = img.ColorRgb8(0, 0, 0);
+      img.drawLine(image, x1: 220, y1: 400, x2: 330, y2: 520, color: black, thickness: 3);
+      img.drawLine(image, x1: 350, y1: 380, x2: 380, y2: 540, color: black, thickness: 3);
+      expect(balloonsOf(detector.analyze(gridOf(image))), isEmpty);
+    });
+
+    test('balão branco no meio de um rosto colorido continua sendo achado', () {
+      final image = panelPage();
+      face(image, 300, 600, 180, img.ColorRgb8(250, 232, 165));
+      textBalloon(image, 300, 180, 140, 60, ['NAO!', 'NAO PODE SER!']);
+      final balloons = balloonsOf(detector.analyze(gridOf(image)));
+      expect(balloons, hasLength(1));
+      expect(balloons.single.centerY, closeTo(180 / 900, 0.03));
+    });
+  });
+
+  // Páginas geradas com fonte TrueType (letreiro de verdade), rostos com pele
+  // clara, fundo branco nos quadros e uma nuvem sem texto.
+  for (final name in ['cor', 'pb']) {
+    test('página de teste ($name): 4 quadros e só os 5 balões', () {
+      final bytes = File('test/fixtures/guided/pagina-$name.jpg').readAsBytesSync();
+      final layout = detector.analyzeImageBytes(bytes);
+      expect(layout.panels, hasLength(4));
+      final centers = [
+        for (final b in balloonsOf(layout)) (b.centerX * 2000 / 100).round() * 100,
+      ];
+      // Centros esperados (em px da página 2000x3000, arredondados).
+      expect(centers, [600, 1500, 500, 1500, 700]);
+    });
+  }
 
   test('decodifica PNG e serializa o resultado', () {
     final bytes = img.encodePng(page(panels: grid2x3, width: 1200, height: 1800));
