@@ -1,3 +1,46 @@
 # BookTok
 
-App pessoal para ler livros e quadrinhos.
+App pessoal para ler livros e quadrinhos: leitor completo de PDF, EPUB e CBZ/CBR,
+conversor de PDF para EPUB e catálogo de livros e quadrinhos via APIs gratuitas.
+
+## Estrutura do repositório
+
+```
+app/      # app Flutter (Android, iOS, Windows, macOS, Linux)
+backend/  # API ASP.NET Core (.NET 10)
+```
+
+## Roteiro
+
+| Etapa | O quê | Onde | Status |
+|---|---|---|---|
+| 1 | Base do repositório e biblioteca local (importar PDF, EPUB, CBZ, CBR) | app + backend | ✅ |
+| 2 | Leitor completo de PDF, EPUB e CBZ/CBR | app | ⏳ |
+| 3 | Catálogo (Open Library, Google Books, Comic Vine), só informações e capas | backend + app | ⏳ |
+| 4 | Conversor de PDF para EPUB | backend | ⏳ |
+| 5 | Leitura guiada de quadrinhos, com zoom nos quadros e balões na ordem de leitura | app | ⏳ |
+
+## Começando
+
+Requisitos: [Flutter](https://docs.flutter.dev/get-started/install) (stable) e
+[.NET 10 SDK](https://dotnet.microsoft.com/download).
+
+```bash
+# App
+cd app
+flutter pub get
+flutter run
+
+# Backend
+cd backend
+dotnet run --project src/BookTok.Api   # http://localhost:5080
+dotnet test
+```
+
+Endpoints atuais do backend:
+
+- `GET /health`: verificação de saúde
+- `GET /api/status`: versão da API e recursos disponíveis
+- `GET /openapi/v1.json`: especificação OpenAPI (só em desenvolvimento)
+
+Mais detalhes em [app/README.md](app/README.md) e [backend/README.md](backend/README.md).

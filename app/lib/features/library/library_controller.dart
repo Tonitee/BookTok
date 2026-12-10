@@ -1,0 +1,175 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
+
+import 'data/library_repository.dart';
+import 'domain/book_format.dart';
+import 'domain/library_item.dart';
+
+enum LibraryFilter { all, books, comics }
+
+enum LibrarySort { recent, title }
+
+/// Resumo de uma importação em lote, para a mensagem ao usuário.
+class ImportSummary {
+  const ImportSummary({this.added = 0, this.duplicates = 0, this.failed = const []});
+  final int added;
+  final int duplicates;
+  final List<String> failed;
+
+  bool get isEmpty => added == 0 && duplicates == 0 && failed.isEmpty;
+}
+
+class LibraryController extends ChangeNotifier {
+  LibraryController(this.repository);
+
+  final LibraryRepository repository;
+
+  List<LibraryItem> _items = const [];
+  bool _loading = true;
+  bool _importing = false;
+  LibraryFilter _filter = LibraryFilter.all;
+  LibrarySort _sort = LibrarySort.recent;
+  String _query = '';
+
+  bool get loading => _loading;
+  bool get importing => _importing;
+  LibraryFilter get filter => _filter;
+  LibrarySort get sort => _sort;
+  String get query => _query;
+  int get totalCount => _items.length;
+
+  /// Itens visíveis com filtro, busca e ordenação aplicados.
+  List<LibraryItem> get visibleItems {
+    final q = _query.trim().toLowerCase();
+    final list = _items.where((item) {
+      final matchesFilter = switch (_filter) {
+        LibraryFilter.all => true,
+        LibraryFilter.books => item.kind == ContentKind.book,
+        LibraryFilter.comics => item.kind == ContentKind.comic,
+      };
+      if (!matchesFilter) return false;
+      if (q.isEmpty) return true;
+      return item.title.toLowerCase().contains(q) ||
+          (item.author?.toLowerCase().contains(q) ?? false);
+    }).toList();
+
+    switch (_sort) {
+      case LibrarySort.recent:
+        list.sort((a, b) => b.addedAt.compareTo(a.addedAt));
+      case LibrarySort.title:
+        list.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+    }
+    return list;
+  }
+
+  File? coverFor(LibraryItem item) => repository.coverFor(item);
+  File fileFor(LibraryItem item) => repository.fileFor(item);
+
+  Future<void> load() async {
+    _loading = true;
+    notifyListeners();
+    _items = await repository.loadAll();
+    _loading = false;
+    notifyListeners();
+  }
+
+  void setFilter(LibraryFilter value) {
+    if (value == _filter) return;
+    _filter = value;
+    notifyListeners();
+  }
+
+  void setSort(LibrarySort value) {
+    if (value == _sort) return;
+    _sort = value;
+    notifyListeners();
+  }
+
+  void setQuery(String value) {
+    _query = value;
+    notifyListeners();
+  }
+
+  /// Abre o seletor de arquivos do sistema e importa o que for escolhido.
+  Future<ImportSummary> pickAndImport() async {
+    final picked = await FilePicker.pickFiles(
+      dialogTitle: 'Importar livros e quadrinhos',
+      type: FileType.custom,
+      allowedExtensions: BookFormat.allowedExtensions,
+    );
+    if (picked.isEmpty) return const ImportSummary();
+
+    final sources = <({String path, String name, bool temp})>[];
+    final failed = <String>[];
+    for (final file in picked) {
+      final path = file.path;
+      if (path != null) {
+        sources.add((path: path, name: file.name, temp: false));
+      } else {
+        // Sem caminho local (ex.: provedor de nuvem): salva uma cópia
+        // temporária antes de importar.
+        try {
+          final tmp = p.join(Directory.systemTemp.path, 'booktok_${DateTime.now().microsecondsSinceEpoch}_${file.name}');
+          await file.xFile.saveTo(tmp);
+          sources.add((path: tmp, name: file.name, temp: true));
+        } catch (_) {
+          failed.add(file.name);
+        }
+      }
+    }
+
+    final summary = await importPaths(sources.map((s) => (path: s.path, name: s.name)));
+
+    for (final s in sources.where((s) => s.temp)) {
+      final f = File(s.path);
+      if (await f.exists()) await f.delete();
+    }
+
+    return ImportSummary(
+      added: summary.added,
+      duplicates: summary.duplicates,
+      failed: [...failed, ...summary.failed],
+    );
+  }
+
+  /// Importa arquivos já disponíveis no disco.
+  Future<ImportSummary> importPaths(Iterable<({String path, String name})> files) async {
+    _importing = true;
+    notifyListeners();
+
+    var added = 0;
+    var duplicates = 0;
+    final failed = <String>[];
+    try {
+      for (final f in files) {
+        try {
+          final result = await repository.importFile(f.path, originalName: f.name);
+          result.duplicate ? duplicates++ : added++;
+        } catch (_) {
+          failed.add(f.name);
+        }
+      }
+      _items = await repository.loadAll();
+    } finally {
+      _importing = false;
+      notifyListeners();
+    }
+    return ImportSummary(added: added, duplicates: duplicates, failed: failed);
+  }
+
+  Future<void> rename(LibraryItem item, String title) async {
+    if (title.trim().isEmpty) return;
+    await repository.rename(item.id, title);
+    _items = await repository.loadAll();
+    notifyListeners();
+  }
+
+  Future<void> remove(LibraryItem item) async {
+    await repository.remove(item.id);
+    _items = await repository.loadAll();
+    notifyListeners();
+  }
+}
