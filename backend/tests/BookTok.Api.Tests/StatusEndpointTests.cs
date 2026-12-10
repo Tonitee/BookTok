@@ -25,6 +25,7 @@ public class StatusEndpointTests(WebApplicationFactory<Program> factory)
         Assert.NotNull(status);
         Assert.Equal("BookTok API", status.Name);
         Assert.Equal("0.1.0", status.Version);
-        Assert.False(status.Features["catalog"]);
+        Assert.True(status.Features["catalog"]);
+        Assert.True(status.Features["cbrToCbz"]);
     }
 }

@@ -3,6 +3,12 @@
 App de leitura de livros e quadrinhos, com **biblioteca local** (importar, buscar,
 filtrar, renomear, remover) e **leitores** de PDF, EPUB e quadrinhos (CBZ/CBR).
 
+## Catálogo
+
+Aba **Catálogo**: busca livros ou quadrinhos pelo backend (Open Library, Google
+Books e Comic Vine), com rolagem infinita, avisos quando uma fonte falha e tela de
+detalhes com capa, ficha, assuntos, descrição e link para a fonte.
+
 ## Leitores
 
 | Formato | Recursos |
@@ -50,7 +56,7 @@ lib/
       comic/                     # páginas do CBZ e leitor de quadrinhos
       reader_launcher.dart       # abre o leitor certo para o formato
     settings/                    # endereço do backend e preferências
-    catalog/                     # placeholder da etapa 3
+    catalog/                     # busca e detalhes do catálogo (via backend)
   core/                          # AppSettings e BackendClient
 ```
 
