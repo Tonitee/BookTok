@@ -16,7 +16,7 @@ backend/  # API ASP.NET Core (.NET 10)
 |---|---|---|---|
 | 1 | Base do repositório e biblioteca local (importar PDF, EPUB, CBZ, CBR) | app + backend | ✅ |
 | 2 | Leitor completo de PDF, EPUB e CBZ/CBR | app + backend (CBR→CBZ) | ✅ |
-| 3 | Catálogo (Open Library, Google Books, Comic Vine), só informações e capas | backend + app | ⏳ |
+| 3 | Catálogo (Open Library, Google Books, Comic Vine), só informações e capas | backend + app | ✅ |
 | 4 | Conversor de PDF para EPUB | backend | ⏳ |
 | 5 | Leitura guiada de quadrinhos, com zoom nos quadros e balões na ordem de leitura | app | ⏳ |
 
@@ -42,6 +42,16 @@ Endpoints atuais do backend:
 - `GET /health`: verificação de saúde
 - `GET /api/status`: versão da API e recursos disponíveis
 - `POST /api/conversions/cbr-to-cbz`: converte CBR (RAR) em CBZ
+- `GET /api/catalog/search?q=...&kind=book|comic`: busca no catálogo
+- `GET /api/catalog/items/{id}`: detalhes de um item
+
+Para quadrinhos da Comic Vine, crie uma chave gratuita em
+<https://comicvine.gamespot.com/api/> e configure no backend:
+
+```bash
+cd backend
+dotnet user-secrets --project src/BookTok.Api set "Catalog:ComicVine:ApiKey" "SUA_CHAVE"
+```
 - `GET /openapi/v1.json`: especificação OpenAPI (só em desenvolvimento)
 
 Mais detalhes em [app/README.md](app/README.md) e [backend/README.md](backend/README.md).

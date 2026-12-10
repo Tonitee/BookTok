@@ -1,3 +1,4 @@
+using BookTok.Api.Features.Catalog;
 using BookTok.Api.Features.Conversion;
 using BookTok.Api.Features.Status;
 using Microsoft.AspNetCore.Http.Features;
@@ -5,9 +6,12 @@ using Microsoft.AspNetCore.Http.Features;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOpenApi();
+builder.Services.ConfigureHttpJsonOptions(o =>
+    o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter(System.Text.Json.JsonNamingPolicy.CamelCase)));
 builder.Services.AddHealthChecks();
 builder.Services.AddProblemDetails();
 builder.Services.AddConversion();
+builder.Services.AddCatalog(builder.Configuration);
 
 // Uploads grandes (quadrinhos e PDFs).
 builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = ConversionEndpoints.MaxUploadBytes);
@@ -37,8 +41,7 @@ app.MapHealthChecks("/health");
 var api = app.MapGroup("/api");
 api.MapStatusEndpoints();
 api.MapConversionEndpoints();
-// Próxima etapa:
-// api.MapCatalogEndpoints();     // etapa 3: Open Library, Google Books, Comic Vine
+api.MapCatalogEndpoints();
 
 app.Run();
 
