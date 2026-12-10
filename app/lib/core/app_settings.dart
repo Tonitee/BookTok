@@ -19,6 +19,8 @@ class AppSettings extends ChangeNotifier {
   static const _kFontScale = 'reader.fontScale';
   static const _kReaderTheme = 'reader.theme';
   static const _kComicRtl = 'comic.rightToLeft';
+  static const _kGuided = 'comic.guided';
+  static const _kGuidedBalloons = 'comic.guidedBalloons';
 
   /// Endereço padrão do backend em desenvolvimento. No emulador Android,
   /// `10.0.2.2` aponta para o computador.
@@ -57,6 +59,22 @@ class AppSettings extends ChangeNotifier {
 
   Future<void> setComicRightToLeft(bool value) async {
     await _prefs.setBool(_kComicRtl, value);
+    notifyListeners();
+  }
+
+  /// Leitura guiada: aproxima quadro a quadro.
+  bool get comicGuided => _prefs.getBool(_kGuided) ?? false;
+
+  Future<void> setComicGuided(bool value) async {
+    await _prefs.setBool(_kGuided, value);
+    notifyListeners();
+  }
+
+  /// Na leitura guiada, também aproxima nos balões pequenos.
+  bool get guidedBalloons => _prefs.getBool(_kGuidedBalloons) ?? true;
+
+  Future<void> setGuidedBalloons(bool value) async {
+    await _prefs.setBool(_kGuidedBalloons, value);
     notifyListeners();
   }
 }

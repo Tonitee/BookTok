@@ -21,6 +21,16 @@ detalhes com capa, ficha, assuntos, descrição e link para a fonte.
 o arquivo ao backend e adiciona o EPUB à biblioteca com a mesma capa. O PDF
 original continua lá.
 
+**Leitura guiada (quadrinhos):** o botão de foco na barra do leitor liga o modo
+quadro a quadro. Cada página é analisada no próprio aparelho (num isolate, sem
+rede): o app acha os quadros pelas calhas de fundo entre eles (corte XY
+recursivo) e os balões como áreas claras fechadas com texto escuro dentro. Cada
+toque à direita (ou →, espaço, PageDown) mostra a página inteira, depois cada
+quadro e, se o balão for pequeno em relação ao quadro, cada balão, na ordem de
+leitura (direita para a esquerda no modo mangá). Em "O que aproximar" dá para
+escolher só quadros. Funciona bem com quadros de borda definida e fundo claro ou
+escuro uniforme; páginas sem calhas (splash, arte sangrada) ficam inteiras.
+
 O progresso de leitura é salvo automaticamente e aparece como barra no cartão.
 Tocar num item abre o leitor; segurar abre os detalhes.
 
@@ -58,6 +68,7 @@ lib/
       pdf/                       # leitor de PDF e capa (1ª página)
       epub/                      # parser de EPUB e leitor
       comic/                     # páginas do CBZ e leitor de quadrinhos
+        guided/                  # detecção de quadros/balões e leitura guiada
       reader_launcher.dart       # abre o leitor certo para o formato
     settings/                    # endereço do backend e preferências
     catalog/                     # busca e detalhes do catálogo (via backend)
