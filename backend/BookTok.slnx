@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/BookTok.Api/BookTok.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/BookTok.Api.Tests/BookTok.Api.Tests.csproj" />
+  </Folder>
+</Solution>
