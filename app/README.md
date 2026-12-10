@@ -50,6 +50,18 @@ flutter test
 flutter analyze
 ```
 
+### APK para Android
+
+O APK não é gerado a cada push: o workflow **APK Android** roda só quando
+disparado à mão. No GitHub, abra **Actions → APK Android → Run workflow**,
+escolha `release` (padrão) ou `debug` e aguarde (uns 5–10 min). O APK fica em
+**Artifacts** no fim da página da execução, por 30 dias. O arquivo vem dentro de
+um .zip; extraia e instale no celular (permitindo "fontes desconhecidas").
+
+O release é assinado com a chave de debug, o que basta para uso pessoal. No
+celular, ajuste em Configurações o endereço do backend para o IP do computador
+na rede local (ex.: `http://192.168.0.10:5080`); `10.0.2.2` só vale no emulador.
+
 ## Estrutura
 
 ```
