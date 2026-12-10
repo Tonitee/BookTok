@@ -41,11 +41,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
     await _save();
     if (!mounted) return;
+    final client = context.read<BackendClient>();
     try {
-      final status = await context.read<BackendClient>().getJson('/api/status');
+      final status = await client.getJson('/api/status');
       _testResult = 'Conectado: ${status['name']} ${status['version']}';
     } on BackendException catch (e) {
-      _testResult = e.message;
+      _testResult = e.unreachable ? '${e.message}\n${client.unreachableHint()}' : e.message;
     }
     if (mounted) setState(() => _testing = false);
   }

@@ -177,7 +177,7 @@ class _ItemDetails extends StatelessWidget {
       ));
     } on BackendException catch (e) {
       navigator.pop();
-      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+      messenger.showSnackBar(SnackBar(content: Text(e.message), duration: const Duration(seconds: 10)));
     } catch (e) {
       navigator.pop();
       messenger.showSnackBar(SnackBar(content: Text('Falha na conversão: $e')));

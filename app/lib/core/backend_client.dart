@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -8,8 +9,11 @@ import 'package:path/path.dart' as p;
 import 'app_settings.dart';
 
 class BackendException implements Exception {
-  const BackendException(this.message);
+  const BackendException(this.message, {this.unreachable = false});
   final String message;
+
+  /// O servidor não respondeu (endereço errado, desligado, rede).
+  final bool unreachable;
 
   @override
   String toString() => message;
@@ -38,6 +42,9 @@ class BackendClient {
     String? fileName,
     Map<String, String> fields = const {},
   }) async {
+    // Sem isso, um endereço inacessível (ex.: 10.0.2.2 num celular de
+    // verdade) só falha quando o envio estoura o tempo, minutos depois.
+    await ensureReachable();
     final request = http.MultipartRequest('POST', uri(path))
       ..fields.addAll(fields)
       ..files.add(await http.MultipartFile.fromPath(field, file.path, filename: fileName ?? p.basename(file.path)));
@@ -46,15 +53,41 @@ class BackendClient {
     return response.bodyBytes;
   }
 
+  /// Confere rapidamente se o servidor responde (GET /health).
+  Future<void> ensureReachable({Duration timeout = const Duration(seconds: 6)}) async {
+    try {
+      await _send(() => _http.get(uri('/health')), timeout: timeout);
+    } on BackendException catch (e) {
+      if (e.unreachable) throw BackendException('${e.message}\n${unreachableHint()}', unreachable: true);
+      rethrow;
+    }
+  }
+
+  /// Dica para quando o servidor não responde.
+  String unreachableHint() {
+    final host = Uri.tryParse(settings.backendUrl)?.host ?? '';
+    if (Platform.isAndroid && host == '10.0.2.2') {
+      return '10.0.2.2 só funciona no emulador. No celular, coloque em Configurações '
+          'o IP do computador na rede (ex.: http://192.168.0.10:5080).';
+    }
+    if ((Platform.isAndroid || Platform.isIOS) && (host == 'localhost' || host == '127.0.0.1')) {
+      return 'No celular, "localhost" é o próprio celular. Use o IP do computador na rede.';
+    }
+    return 'Confira se o backend está rodando e aceitando conexões da rede '
+        '(dotnet run --launch-profile lan) e se o endereço em Configurações está certo.';
+  }
+
   Future<http.Response> _send(Future<http.Response> Function() call,
       {Duration timeout = const Duration(seconds: 20)}) async {
     final http.Response response;
     try {
       response = await call().timeout(timeout);
     } on SocketException {
-      throw BackendException('Não foi possível conectar ao servidor em ${settings.backendUrl}.');
+      throw BackendException('Não foi possível conectar ao servidor em ${settings.backendUrl}.', unreachable: true);
     } on http.ClientException {
-      throw BackendException('Não foi possível conectar ao servidor em ${settings.backendUrl}.');
+      throw BackendException('Não foi possível conectar ao servidor em ${settings.backendUrl}.', unreachable: true);
+    } on TimeoutException {
+      throw BackendException('O servidor em ${settings.backendUrl} não respondeu a tempo.', unreachable: true);
     } on Exception catch (e) {
       throw BackendException('Erro de comunicação com o servidor: $e');
     }
@@ -72,3 +105,4 @@ class BackendClient {
     return null;
   }
 }
+
