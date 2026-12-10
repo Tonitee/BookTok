@@ -1,0 +1,133 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../library/domain/library_item.dart';
+import '../domain/reading_session.dart';
+import '../profile_controller.dart';
+
+/// Conta o tempo de leitura enquanto [child] (um leitor) está aberto.
+///
+/// Só conta com o app em primeiro plano, e para de contar depois de
+/// [idleTimeout] sem nenhum toque ou tecla (aparelho esquecido aberto). Os
+/// trechos são entregues a [onSession] a cada [flushInterval], ao sair do app
+/// e ao fechar o leitor, para não perder tempo se o app for encerrado.
+class ReadingTimeTracker extends StatefulWidget {
+  const ReadingTimeTracker({
+    super.key,
+    required this.item,
+    required this.onSession,
+    required this.child,
+    this.clock,
+    this.idleTimeout = const Duration(minutes: 5),
+    this.flushInterval = const Duration(minutes: 1),
+  });
+
+  final LibraryItem item;
+  final void Function(ReadingSession session) onSession;
+  final Widget child;
+  final Clock? clock;
+  final Duration idleTimeout;
+  final Duration flushInterval;
+
+  @override
+  State<ReadingTimeTracker> createState() => _ReadingTimeTrackerState();
+}
+
+class _ReadingTimeTrackerState extends State<ReadingTimeTracker> {
+  late final AppLifecycleListener _lifecycle;
+  Timer? _timer;
+  DateTime? _segmentStart;
+  late DateTime _lastActivity;
+
+  DateTime _now() => (widget.clock ?? DateTime.now)();
+
+  @override
+  void initState() {
+    super.initState();
+    _lastActivity = _now();
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state == null || state == AppLifecycleState.resumed) _segmentStart = _lastActivity;
+    _lifecycle = AppLifecycleListener(onStateChange: _onLifecycle);
+    HardwareKeyboard.instance.addHandler(_onKey);
+    _timer = Timer.periodic(const Duration(seconds: 15), (_) => _tick());
+  }
+
+  @override
+  void dispose() {
+    _flush(_activeEnd());
+    _timer?.cancel();
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  void _onLifecycle(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _lastActivity = _now();
+      _segmentStart ??= _lastActivity;
+    } else {
+      _flush(_activeEnd());
+      _segmentStart = null;
+    }
+  }
+
+  bool _onKey(KeyEvent event) {
+    _activity();
+    return false;
+  }
+
+  void _activity() {
+    final now = _now();
+    if (_segmentStart != null && now.difference(_lastActivity) > widget.idleTimeout) {
+      // Voltou depois de um tempo parado: o intervalo ocioso não conta.
+      _flush(_activeEnd());
+      _segmentStart = now;
+    } else if (_segmentStart == null) {
+      final state = WidgetsBinding.instance.lifecycleState;
+      if (state == null || state == AppLifecycleState.resumed) _segmentStart = now;
+    }
+    _lastActivity = now;
+  }
+
+  /// Até quando o trecho atual conta: agora, ou o fim da tolerância de
+  /// inatividade.
+  DateTime _activeEnd() {
+    final now = _now();
+    final idleEnd = _lastActivity.add(widget.idleTimeout);
+    return now.isBefore(idleEnd) ? now : idleEnd;
+  }
+
+  void _tick() {
+    final start = _segmentStart;
+    if (start == null) return;
+    final now = _now();
+    if (now.difference(_lastActivity) > widget.idleTimeout) {
+      // Parado há muito tempo: fecha o trecho no limite e espera um toque.
+      _flush(_activeEnd());
+      _segmentStart = null;
+    } else if (now.difference(start) >= widget.flushInterval) {
+      _flush(now);
+      _segmentStart = now;
+    }
+  }
+
+  void _flush(DateTime end) {
+    final start = _segmentStart;
+    if (start == null || !end.isAfter(start)) return;
+    widget.onSession(
+      ReadingSession(itemId: widget.item.id, title: widget.item.title, kind: widget.item.kind, start: start, end: end),
+    );
+    _segmentStart = end;
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    behavior: HitTestBehavior.translucent,
+    onPointerDown: (_) => _activity(),
+    onPointerMove: (_) => _activity(),
+    onPointerSignal: (_) => _activity(),
+    child: widget.child,
+  );
+}

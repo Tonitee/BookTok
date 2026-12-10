@@ -7,6 +7,9 @@ import 'core/app_settings.dart';
 import 'core/backend_client.dart';
 import 'features/library/data/library_repository.dart';
 import 'features/library/library_controller.dart';
+import 'features/profile/data/reading_reminders.dart';
+import 'features/profile/data/sessions_repository.dart';
+import 'features/profile/profile_controller.dart';
 import 'features/reader/pdf/pdf_cover.dart';
 
 Future<void> main() async {
@@ -14,14 +17,23 @@ Future<void> main() async {
   await pdfrxFlutterInitialize();
   final settings = await AppSettings.load();
   final repository = await LibraryRepository.openDefault();
+  final sessions = await SessionsRepository.openDefault();
+  final reminders = await LocalReadingReminders.create();
+  final library = LibraryController(repository, pdfCoverRenderer: renderPdfCover)..load();
 
   runApp(
     MultiProvider(
       providers: [
         ChangeNotifierProvider.value(value: settings),
         Provider(create: (_) => BackendClient(settings)),
+        ChangeNotifierProvider.value(value: library),
         ChangeNotifierProvider(
-          create: (_) => LibraryController(repository, pdfCoverRenderer: renderPdfCover)..load(),
+          create: (_) => ProfileController(
+            repository: sessions,
+            settings: settings,
+            library: library,
+            reminders: reminders,
+          )..load(),
         ),
       ],
       child: const BookTokApp(),

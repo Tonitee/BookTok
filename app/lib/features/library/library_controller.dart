@@ -50,6 +50,9 @@ class LibraryController extends ChangeNotifier {
   String get query => _query;
   int get totalCount => _items.length;
 
+  /// Todos os itens, sem filtro.
+  List<LibraryItem> get items => _items;
+
   /// Itens visíveis com filtro, busca e ordenação aplicados.
   List<LibraryItem> get visibleItems {
     final q = _query.trim().toLowerCase();

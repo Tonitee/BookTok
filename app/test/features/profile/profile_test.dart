@@ -1,0 +1,224 @@
+import 'dart:io';
+
+import 'package:booktok/app/booktok_app.dart';
+import 'package:booktok/core/app_settings.dart';
+import 'package:booktok/features/library/data/library_repository.dart';
+import 'package:booktok/features/library/domain/book_format.dart';
+import 'package:booktok/features/library/domain/library_item.dart';
+import 'package:booktok/features/library/library_controller.dart';
+import 'package:booktok/features/profile/data/reading_reminders.dart';
+import 'package:booktok/features/profile/data/sessions_repository.dart';
+import 'package:booktok/features/profile/domain/reading_session.dart';
+import 'package:booktok/features/profile/profile_controller.dart';
+import 'package:booktok/features/profile/ui/profile_screen.dart';
+import 'package:booktok/features/profile/ui/reading_time_tracker.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'reading_stats_test.dart' show session;
+
+class FakeReminders implements ReadingReminders {
+  final scheduled = <({int hour, int minute, bool skipToday})>[];
+  int cancels = 0;
+  bool grant = true;
+
+  @override
+  bool get supported => true;
+  @override
+  Future<bool> requestPermission() async => grant;
+  @override
+  Future<void> scheduleDaily({
+    required int hour,
+    required int minute,
+    required bool skipToday,
+    required String body,
+  }) async => scheduled.add((hour: hour, minute: minute, skipToday: skipToday));
+  @override
+  Future<void> cancel() async => cancels++;
+  @override
+  Future<void> showNow(String body) async {}
+}
+
+void main() {
+  late Directory dir;
+  late AppSettings settings;
+  late LibraryController library;
+  late FakeReminders reminders;
+  var now = DateTime(2026, 12, 10, 19);
+
+  ProfileController controller() => ProfileController(
+    repository: SessionsRepository(Directory('${dir.path}/profile')),
+    settings: settings,
+    library: library,
+    reminders: reminders,
+    clock: () => now,
+  );
+
+  setUp(() async {
+    dir = Directory.systemTemp.createTempSync('booktok_profile_');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    SharedPreferences.setMockInitialValues({});
+    settings = await AppSettings.load();
+    library = LibraryController(LibraryRepository(Directory('${dir.path}/library')));
+    reminders = FakeReminders();
+    now = DateTime(2026, 12, 10, 19);
+  });
+
+  test('meta diária, conquistas novas e lembrete pulando o dia da meta', () async {
+    final profile = controller();
+    await profile.load();
+    expect(profile.today, Duration.zero);
+    expect(profile.goalMetToday, isFalse);
+
+    await profile.setRemindersEnabled(true);
+    expect(reminders.scheduled.last, (hour: 20, minute: 0, skipToday: false));
+
+    await profile.record(session('a', DateTime(2026, 12, 10, 18), const Duration(minutes: 12)));
+    expect(profile.goalProgress, closeTo(0.6, 0.001));
+    expect((await profile.takeNewAchievements()).map((a) => a.id), ['first_session']);
+    expect(await profile.takeNewAchievements(), isEmpty);
+
+    await profile.record(session('a', DateTime(2026, 12, 10, 18, 30), const Duration(minutes: 10)));
+    expect(profile.goalMetToday, isTrue);
+    expect(profile.streak, 1);
+    expect(reminders.scheduled.last.skipToday, isTrue);
+    expect((await profile.takeNewAchievements()).map((a) => a.id), ['goal_1']);
+
+    await profile.setReminderTime(7, 30);
+    expect(reminders.scheduled.last, (hour: 7, minute: 30, skipToday: true));
+
+    final cancelsBefore = reminders.cancels;
+    await profile.setRemindersEnabled(false);
+    expect(reminders.cancels, cancelsBefore + 1);
+
+    reminders.grant = false;
+    expect(await profile.setRemindersEnabled(true), isFalse);
+    expect(settings.remindersEnabled, isFalse);
+  });
+
+  testWidgets('o rastreador conta o tempo, ignora inatividade e segundo plano', (tester) async {
+    final sessions = <ReadingSession>[];
+    final item = LibraryItem(
+      id: 'x',
+      title: 'Dom Casmurro',
+      format: BookFormat.epub,
+      fileName: 'x.epub',
+      originalName: 'x.epub',
+      sizeBytes: 1,
+      addedAt: DateTime(2026),
+    );
+    var t = DateTime(2026, 12, 10, 20);
+    final show = ValueNotifier(true);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ValueListenableBuilder(
+          valueListenable: show,
+          builder: (_, visible, _) => visible
+              ? ReadingTimeTracker(
+                  item: item,
+                  clock: () => t,
+                  onSession: sessions.add,
+                  child: const SizedBox.expand(child: Text('lendo')),
+                )
+              : const SizedBox(),
+        ),
+      ),
+    );
+
+    // 2 minutos lendo, tocando na tela: salva a cada minuto.
+    for (var i = 0; i < 8; i++) {
+      t = t.add(const Duration(seconds: 15));
+      await tester.tap(find.text('lendo'));
+      await tester.pump(const Duration(seconds: 15));
+    }
+    expect(sessions, isNotEmpty);
+    expect(sessions.first.title, 'Dom Casmurro');
+
+    // App vai para segundo plano por 10 minutos: não conta.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    t = t.add(const Duration(minutes: 10));
+    await tester.pump(const Duration(seconds: 15));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+
+    // Esquece o aparelho aberto por 30 minutos: conta só a tolerância (5 min).
+    t = t.add(const Duration(minutes: 30));
+    await tester.pump(const Duration(seconds: 15));
+
+    // Volta, lê mais 1 minuto com o teclado e fecha o leitor.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    t = t.add(const Duration(minutes: 1));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    show.value = false;
+    await tester.pump();
+
+    final total = sessions.fold(Duration.zero, (a, s) => a + s.duration);
+    expect(total, const Duration(minutes: 2 + 5 + 1));
+    for (final s in sessions) {
+      expect(s.itemId, 'x');
+    }
+  });
+
+  testWidgets('tela inicial mostra a meta e o perfil mostra as leituras', (tester) async {
+    // Criado fora da zona falsa do teste: a fila de gravação do repositório
+    // precisa de microtasks reais.
+    late final ProfileController profile;
+    await tester.runAsync(() async {
+      profile = controller();
+      await library.load();
+      await profile.load();
+      await profile.record(session('a', DateTime(2026, 12, 10, 8), const Duration(minutes: 25)));
+      await profile.record(session('b', DateTime(2026, 12, 9, 8), const Duration(minutes: 8)));
+    });
+
+    // Tela de celular.
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: settings),
+          ChangeNotifierProvider.value(value: library),
+          ChangeNotifierProvider.value(value: profile),
+        ],
+        child: const BookTokApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('daily-goal-card')), findsOneWidget);
+    expect(find.text('Meta de hoje cumprida! 🎉'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('daily-goal-card')));
+    await tester.pumpAndSettle();
+    expect(find.text('Perfil'), findsWidgets);
+    expect(find.text('Hoje'), findsOneWidget);
+    expect(find.text('Livro a'), findsOneWidget);
+    expect(find.text('25 min'), findsWidgets);
+
+    await tester.tap(find.text('Mês'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dezembro de 2026'), findsOneWidget);
+    expect(find.text('Livro b'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('period-total'))).data, '33 min');
+
+    await tester.tap(find.text('Ano'));
+    await tester.pumpAndSettle();
+    expect(find.text('2026'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Conquistas'),
+      300,
+      scrollable: find.descendant(of: find.byType(ProfileScreen), matching: find.byType(Scrollable)).first,
+    );
+    expect(find.text('Primeira página'), findsOneWidget);
+  });
+}
