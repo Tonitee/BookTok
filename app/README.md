@@ -1,7 +1,25 @@
 # BookTok (app Flutter)
 
-App de leitura de livros e quadrinhos. Nesta etapa ele tem a **biblioteca local**:
-importar arquivos do aparelho, listar, buscar, filtrar, renomear e remover.
+App de leitura de livros e quadrinhos, com **biblioteca local** (importar, buscar,
+filtrar, renomear, remover) e **leitores** de PDF, EPUB e quadrinhos (CBZ/CBR).
+
+## Leitores
+
+| Formato | Recursos |
+|---|---|
+| PDF | rolagem contínua com zoom ([pdfrx](https://pub.dev/packages/pdfrx)), sumário, ir para página, barra de páginas |
+| EPUB | capítulos na ordem do livro, sumário (EPUB 2 e 3), links internos, tamanho do texto, temas claro/sépia/escuro |
+| CBZ/CBR | uma página por vez, pinça e toque duplo para zoom, toque nas laterais para virar, modo mangá (direita→esquerda) |
+
+O progresso de leitura é salvo automaticamente e aparece como barra no cartão.
+Tocar num item abre o leitor; segurar abre os detalhes.
+
+**CBR:** muitos CBR são ZIP renomeados e abrem direto. CBR em formato RAR é
+convertido para CBZ pelo backend (`POST /api/conversions/cbr-to-cbz`) na primeira
+vez que é aberto. O endereço do backend fica em Configurações (padrão
+`http://localhost:5080`, ou `http://10.0.2.2:5080` no emulador Android).
+
+> No Windows, o pdfrx exige o [Modo de Desenvolvedor](https://learn.microsoft.com/windows/apps/get-started/enable-your-device-for-development) ativado para compilar.
 
 ## Rodar
 
@@ -26,7 +44,14 @@ lib/
         metadata_extractor.dart  # título/autor/capa de EPUB e CBZ
       library_controller.dart    # estado da tela (ChangeNotifier + provider)
       ui/                        # grade, cartão e detalhes do item
+    reader/
+      pdf/                       # leitor de PDF e capa (1ª página)
+      epub/                      # parser de EPUB e leitor
+      comic/                     # páginas do CBZ e leitor de quadrinhos
+      reader_launcher.dart       # abre o leitor certo para o formato
+    settings/                    # endereço do backend e preferências
     catalog/                     # placeholder da etapa 3
+  core/                          # AppSettings e BackendClient
 ```
 
 ## Como a biblioteca guarda os arquivos
@@ -46,5 +71,5 @@ library/
 |---|---|---|
 | EPUB | metadados do OPF | imagem de capa do EPUB |
 | CBZ | `ComicInfo.xml`, se existir | primeira página (ordem natural) |
-| PDF | nome do arquivo | virá com o leitor (etapa 2) |
-| CBR | nome do arquivo | CBR é RAR, sem decodificador em Dart puro; fica para a etapa 2 |
+| PDF | nome do arquivo | primeira página renderizada |
+| CBR | `ComicInfo.xml` se for ZIP; senão nome do arquivo | primeira página (após conversão, se for RAR) |

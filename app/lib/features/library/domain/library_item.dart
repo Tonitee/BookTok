@@ -1,4 +1,5 @@
 import 'book_format.dart';
+import 'reading_progress.dart';
 
 /// Um arquivo importado pelo usuário e guardado na biblioteca local.
 class LibraryItem {
@@ -12,6 +13,7 @@ class LibraryItem {
     required this.addedAt,
     this.author,
     this.coverFileName,
+    this.progress,
   });
 
   final String id;
@@ -31,18 +33,31 @@ class LibraryItem {
   final int sizeBytes;
   final DateTime addedAt;
 
+  /// Onde o usuário parou, se já abriu o item.
+  final ReadingProgress? progress;
+
   ContentKind get kind => format.kind;
 
-  LibraryItem copyWith({String? title, String? author}) => LibraryItem(
+  LibraryItem copyWith({
+    String? title,
+    String? author,
+    BookFormat? format,
+    String? fileName,
+    String? coverFileName,
+    int? sizeBytes,
+    ReadingProgress? progress,
+  }) =>
+      LibraryItem(
         id: id,
         title: title ?? this.title,
         author: author ?? this.author,
-        format: format,
-        fileName: fileName,
+        format: format ?? this.format,
+        fileName: fileName ?? this.fileName,
         originalName: originalName,
-        coverFileName: coverFileName,
-        sizeBytes: sizeBytes,
+        coverFileName: coverFileName ?? this.coverFileName,
+        sizeBytes: sizeBytes ?? this.sizeBytes,
         addedAt: addedAt,
+        progress: progress ?? this.progress,
       );
 
   Map<String, Object?> toJson() => {
@@ -55,6 +70,7 @@ class LibraryItem {
         'coverFileName': coverFileName,
         'sizeBytes': sizeBytes,
         'addedAt': addedAt.toIso8601String(),
+        if (progress != null) 'progress': progress!.toJson(),
       };
 
   static LibraryItem? fromJson(Map<String, Object?> json) {
@@ -70,6 +86,7 @@ class LibraryItem {
       coverFileName: json['coverFileName'] as String?,
       sizeBytes: (json['sizeBytes'] as num?)?.toInt() ?? 0,
       addedAt: DateTime.tryParse(json['addedAt'] as String? ?? '') ?? DateTime.now(),
+      progress: ReadingProgress.fromJson(json['progress']),
     );
   }
 }

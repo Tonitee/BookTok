@@ -34,8 +34,28 @@ File writeEpub(Directory dir, String name, {String title = 'Dom Casmurro', Strin
   </metadata>
   <manifest>
     <item id="cover-img" href="images/capa.png" media-type="image/png"/>
+    <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
+    <item id="c1" href="text/cap1.xhtml" media-type="application/xhtml+xml"/>
+    <item id="c2" href="text/cap2.xhtml" media-type="application/xhtml+xml"/>
   </manifest>
+  <spine toc="ncx">
+    <itemref idref="c1"/>
+    <itemref idref="c2"/>
+  </spine>
 </package>'''),
+    'OEBPS/toc.ncx': utf8.encode('''<?xml version="1.0"?>
+<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">
+  <navMap>
+    <navPoint id="n1"><navLabel><text>Capítulo I</text></navLabel><content src="text/cap1.xhtml"/>
+      <navPoint id="n1a"><navLabel><text>Seção</text></navLabel><content src="text/cap1.xhtml#s1"/></navPoint>
+    </navPoint>
+    <navPoint id="n2"><navLabel><text>Capítulo II</text></navLabel><content src="text/cap2.xhtml"/></navPoint>
+  </navMap>
+</ncx>'''),
+    'OEBPS/text/cap1.xhtml': utf8.encode('''<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml"><head><title>I</title></head>
+<body><h1>Do título</h1><p>Uma noite destas…</p><img src="../images/capa.png"/><a href="cap2.xhtml#fim">ir</a><p id="s1">Seção</p></body></html>'''),
+    'OEBPS/text/cap2.xhtml': utf8.encode('''<html><body><p id="fim">Fim.</p></body></html>'''),
     'OEBPS/images/capa.png': tinyPng,
   });
 }

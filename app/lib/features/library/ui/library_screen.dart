@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../reader/reader_launcher.dart';
+import '../../settings/settings_screen.dart';
 import '../library_controller.dart';
 import 'item_details_sheet.dart';
 import 'library_item_card.dart';
@@ -24,8 +26,16 @@ class LibraryScreen extends StatelessWidget {
             onSelected: controller.setSort,
             itemBuilder: (_) => const [
               PopupMenuItem(value: LibrarySort.recent, child: Text('Adicionados recentemente')),
+              PopupMenuItem(value: LibrarySort.lastRead, child: Text('Lidos recentemente')),
               PopupMenuItem(value: LibrarySort.title, child: Text('Título (A-Z)')),
             ],
+          ),
+          IconButton(
+            tooltip: 'Configurações',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+            ),
           ),
         ],
         bottom: PreferredSize(
@@ -90,7 +100,8 @@ class LibraryScreen extends StatelessWidget {
             itemBuilder: (context, i) => LibraryItemCard(
               item: items[i],
               cover: controller.coverFor(items[i]),
-              onTap: () => showItemDetails(context, items[i]),
+              onTap: () => openReader(context, items[i]),
+              onLongPress: () => showItemDetails(context, items[i]),
             ),
           ),
       },
@@ -129,7 +140,7 @@ class _EmptyLibrary extends StatelessWidget {
             Text('Sua biblioteca está vazia', style: theme.textTheme.titleLarge),
             const SizedBox(height: 8),
             const Text(
-              'Toque em "Importar" para adicionar livros (PDF, EPUB) e quadrinhos (CBZ, CBR).',
+              'Toque em "Importar" para adicionar livros (PDF, EPUB) e quadrinhos (CBZ, CBR). Toque num item para ler e segure para ver detalhes.',
               textAlign: TextAlign.center,
             ),
           ],

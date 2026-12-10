@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../domain/book_format.dart';
 import '../domain/library_item.dart';
+import '../domain/reading_progress.dart';
 import 'metadata_extractor.dart';
 
 class UnsupportedFormatException implements Exception {
@@ -130,11 +131,51 @@ class LibraryRepository {
     return ImportResult(item);
   }
 
-  Future<LibraryItem> rename(String id, String title) async {
+  Future<LibraryItem> rename(String id, String title) =>
+      _update(id, (item) => item.copyWith(title: title.trim()));
+
+  Future<LibraryItem> updateProgress(String id, ReadingProgress progress) =>
+      _update(id, (item) => item.copyWith(progress: progress));
+
+  /// Grava uma capa gerada depois da importação (ex.: primeira página do PDF).
+  Future<LibraryItem> setCover(String id, List<int> bytes, String extension) async {
+    await _coversDir.create(recursive: true);
+    final name = '$id$extension';
+    await File(p.join(_coversDir.path, name)).writeAsBytes(bytes);
+    return _update(id, (item) => item.copyWith(coverFileName: name));
+  }
+
+  /// Troca o arquivo de um item por outro formato (ex.: CBR convertido para
+  /// CBZ), mantendo título, capa e progresso.
+  Future<LibraryItem> replaceFile(String id, String newFilePath, BookFormat format) async {
+    final items = await _loaded();
+    final old = items.firstWhere((i) => i.id == id);
+    final fileName = '$id.${format.extension}';
+    final target = File(p.join(_filesDir.path, fileName));
+    await File(newFilePath).copy(target.path);
+    if (old.fileName != fileName) await _deleteIfExists(fileFor(old));
+
+    var updated = await _update(
+      id,
+      (item) => item.copyWith(format: format, fileName: fileName, sizeBytes: target.lengthSync()),
+    );
+
+    if (updated.coverFileName == null) {
+      final metadataExtractor = extractor;
+      final path = target.path;
+      final meta = await Isolate.run(() => metadataExtractor.extract(path, format));
+      if (meta.coverBytes != null && meta.coverBytes!.isNotEmpty) {
+        updated = await setCover(id, meta.coverBytes!, meta.coverExtension ?? '.jpg');
+      }
+    }
+    return updated;
+  }
+
+  Future<LibraryItem> _update(String id, LibraryItem Function(LibraryItem) change) async {
     final items = await _loaded();
     final index = items.indexWhere((i) => i.id == id);
     if (index < 0) throw StateError('Item $id não encontrado');
-    final updated = items[index].copyWith(title: title.trim());
+    final updated = change(items[index]);
     items[index] = updated;
     await _persist();
     return updated;
