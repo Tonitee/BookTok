@@ -8,6 +8,7 @@ import '../../../core/app_settings.dart';
 import '../../library/domain/library_item.dart';
 import '../../library/domain/reading_progress.dart';
 import '../../library/library_controller.dart';
+import '../widgets/reader_overlay.dart';
 import 'epub_document.dart';
 
 class EpubReaderScreen extends StatefulWidget {
@@ -151,20 +152,36 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
 
     return Theme(
       data: Theme.of(context).copyWith(scaffoldBackgroundColor: colors.background),
-      child: Scaffold(
-        appBar: _chrome
-            ? AppBar(
-                backgroundColor: colors.bar,
-                foregroundColor: colors.text,
-                title: Text(widget.item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                actions: [
-                  if (doc != null && doc.toc.isNotEmpty)
-                    IconButton(tooltip: 'Sumário', icon: const Icon(Icons.toc), onPressed: () => _showToc(doc)),
-                  IconButton(tooltip: 'Aparência', icon: const Icon(Icons.text_fields), onPressed: _showAppearance),
-                ],
-              )
-            : null,
-        body: switch ((doc, _error)) {
+      child: ReaderOverlay(
+        visible: _chrome,
+        title: widget.item.title,
+        backgroundColor: colors.background,
+        style: ReaderOverlayStyle(background: colors.bar.withValues(alpha: 0.96), foreground: colors.text),
+        progress: doc == null
+            ? null
+            : ReaderProgressRow(
+                value: _chapter,
+                count: doc.chapterCount,
+                label: 'Capítulo ${_chapter + 1}',
+                previousTooltip: 'Capítulo anterior',
+                nextTooltip: 'Próximo capítulo',
+                onPrevious: _chapter > 0 ? () => _goToChapter(_chapter - 1) : null,
+                onNext: _chapter < doc.chapterCount - 1 ? () => _goToChapter(_chapter + 1) : null,
+                onChanged: _goToChapter,
+              ),
+        actions: [
+          if (doc != null && doc.toc.isNotEmpty)
+            IconButton(tooltip: 'Sumário', icon: const Icon(Icons.toc), onPressed: () => _showToc(doc)),
+          IconButton(tooltip: 'Aparência', icon: const Icon(Icons.text_fields), onPressed: _showAppearance),
+          IconButton(
+            tooltip: 'Tema de leitura',
+            icon: Icon(settings.readerTheme == ReaderTheme.dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
+            onPressed: () => settings.setReaderTheme(
+              settings.readerTheme == ReaderTheme.dark ? ReaderTheme.light : ReaderTheme.dark,
+            ),
+          ),
+        ],
+        child: switch ((doc, _error)) {
           (_, final Object e) => Center(child: Text('Não foi possível abrir o EPUB.\n$e', textAlign: TextAlign.center)),
           (null, _) => const Center(child: CircularProgressIndicator()),
           (final EpubDocument d, _) => GestureDetector(
@@ -175,7 +192,7 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
                 controller: _scroll,
                 child: SingleChildScrollView(
                   controller: _scroll,
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+                  padding: const EdgeInsets.fromLTRB(20, 76, 20, 24),
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 720),
@@ -201,7 +218,7 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
                             Center(
                               child: Text('Fim', style: TextStyle(color: colors.text)),
                             ),
-                          const SizedBox(height: 48),
+                          const SizedBox(height: 140),
                         ],
                       ),
                     ),
@@ -211,45 +228,6 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
             ),
           ),
         },
-        bottomNavigationBar: _chrome && doc != null ? _bottomBar(doc, colors) : null,
-      ),
-    );
-  }
-
-  Widget _bottomBar(EpubDocument doc, _ReaderColors colors) {
-    return BottomAppBar(
-      color: colors.bar,
-      child: IconTheme.merge(
-        data: IconThemeData(color: colors.text),
-        child: DefaultTextStyle.merge(
-          style: TextStyle(color: colors.text),
-          child: Row(
-            children: [
-              IconButton(
-                tooltip: 'Capítulo anterior',
-                onPressed: _chapter > 0 ? () => _goToChapter(_chapter - 1) : null,
-                icon: const Icon(Icons.chevron_left),
-              ),
-              Expanded(
-                child: doc.chapterCount > 1
-                    ? Slider(
-                        value: _chapter.toDouble(),
-                        max: (doc.chapterCount - 1).toDouble(),
-                        divisions: doc.chapterCount - 1,
-                        label: 'Capítulo ${_chapter + 1}',
-                        onChanged: (v) => _goToChapter(v.round()),
-                      )
-                    : const SizedBox.shrink(),
-              ),
-              Text('${_chapter + 1}/${doc.chapterCount}'),
-              IconButton(
-                tooltip: 'Próximo capítulo',
-                onPressed: _chapter < doc.chapterCount - 1 ? () => _goToChapter(_chapter + 1) : null,
-                icon: const Icon(Icons.chevron_right),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

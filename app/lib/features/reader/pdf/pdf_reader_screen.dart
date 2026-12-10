@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../library/domain/library_item.dart';
 import '../../library/domain/reading_progress.dart';
 import '../../library/library_controller.dart';
+import '../widgets/reader_overlay.dart';
 
 class PdfReaderScreen extends StatefulWidget {
   const PdfReaderScreen({super.key, required this.item, required this.filePath});
@@ -73,22 +74,44 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: _chrome
-          ? AppBar(
-              title: Text(widget.item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-              actions: [
-                if (_outline.isNotEmpty)
-                  IconButton(tooltip: 'Sumário', icon: const Icon(Icons.toc), onPressed: _showOutline),
-                IconButton(
-                  tooltip: 'Ir para a página',
-                  icon: const Icon(Icons.numbers),
-                  onPressed: _pageCount == 0 ? null : _askPage,
-                ),
-              ],
+    final ready = _pageCount > 0;
+    return ReaderOverlay(
+      visible: _chrome,
+      title: widget.item.title,
+      backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+      progress: ready
+          ? ReaderProgressRow(
+              value: _page - 1,
+              count: _pageCount,
+              label: '$_page',
+              divisions: false,
+              previousTooltip: 'Página anterior',
+              nextTooltip: 'Próxima página',
+              onPrevious: _page > 1 ? () => _goTo(_page - 1) : null,
+              onNext: _page < _pageCount ? () => _goTo(_page + 1) : null,
+              onChanged: (v) => setState(() => _page = v + 1),
+              onChangeEnd: (v) => _goTo(v + 1),
             )
           : null,
-      body: PdfViewer.file(
+      actions: [
+        if (_outline.isNotEmpty) IconButton(tooltip: 'Sumário', icon: const Icon(Icons.toc), onPressed: _showOutline),
+        IconButton(
+          tooltip: 'Ir para a página',
+          icon: const Icon(Icons.numbers),
+          onPressed: ready ? _askPage : null,
+        ),
+        IconButton(
+          tooltip: 'Primeira página',
+          icon: const Icon(Icons.first_page),
+          onPressed: ready && _page > 1 ? () => _goTo(1) : null,
+        ),
+        IconButton(
+          tooltip: 'Última página',
+          icon: const Icon(Icons.last_page),
+          onPressed: ready && _page < _pageCount ? () => _goTo(_pageCount) : null,
+        ),
+      ],
+      child: PdfViewer.file(
         widget.filePath,
         controller: _controller,
         initialPageNumber: _initialPage,
@@ -111,37 +134,6 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
           ),
         ),
       ),
-      bottomNavigationBar: _chrome && _pageCount > 0
-          ? BottomAppBar(
-              child: Row(
-                children: [
-                  IconButton(
-                    tooltip: 'Página anterior',
-                    onPressed: _page > 1 ? () => _goTo(_page - 1) : null,
-                    icon: const Icon(Icons.chevron_left),
-                  ),
-                  Expanded(
-                    child: _pageCount > 1
-                        ? Slider(
-                            value: _page.clamp(1, _pageCount).toDouble(),
-                            min: 1,
-                            max: _pageCount.toDouble(),
-                            label: '$_page',
-                            onChanged: (v) => setState(() => _page = v.round()),
-                            onChangeEnd: (v) => _goTo(v.round()),
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-                  Text('$_page/$_pageCount'),
-                  IconButton(
-                    tooltip: 'Próxima página',
-                    onPressed: _page < _pageCount ? () => _goTo(_page + 1) : null,
-                    icon: const Icon(Icons.chevron_right),
-                  ),
-                ],
-              ),
-            )
-          : null,
     );
   }
 
