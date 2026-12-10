@@ -17,12 +17,15 @@ class ProfileScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final profile = context.watch<ProfileController>();
+    final width = MediaQuery.sizeOf(context).width;
+    final sidePadding = width > 640 ? (width - 640) / 2 : 0.0;
     return Scaffold(
       appBar: AppBar(title: const Text('Perfil')),
       body: profile.loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
-              padding: const EdgeInsets.only(bottom: 32),
+              // Em telas largas (tablet/desktop) mantém a largura de celular.
+              padding: EdgeInsets.fromLTRB(sidePadding, 0, sidePadding, 32),
               children: const [
                 _Summary(),
                 _SectionTitle('Leituras'),

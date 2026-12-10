@@ -99,7 +99,7 @@ final achievements = <Achievement>[
   ),
   Achievement(
     id: 'streak_7',
-    title: 'Uma semana inteira',
+    title: 'Semana inteira',
     description: 'Leia 7 dias seguidos.',
     icon: Icons.whatshot,
     target: 7,
