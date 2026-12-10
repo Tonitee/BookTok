@@ -31,9 +31,16 @@ class BackendClient {
   }
 
   /// Envia um arquivo e recebe outro de volta (conversões).
-  Future<Uint8List> convertFile(String path, File file, {String field = 'file'}) async {
+  Future<Uint8List> convertFile(
+    String path,
+    File file, {
+    String field = 'file',
+    String? fileName,
+    Map<String, String> fields = const {},
+  }) async {
     final request = http.MultipartRequest('POST', uri(path))
-      ..files.add(await http.MultipartFile.fromPath(field, file.path, filename: p.basename(file.path)));
+      ..fields.addAll(fields)
+      ..files.add(await http.MultipartFile.fromPath(field, file.path, filename: fileName ?? p.basename(file.path)));
     final response = await _send(() async => http.Response.fromStream(await _http.send(request)),
         timeout: const Duration(minutes: 5));
     return response.bodyBytes;
