@@ -7,7 +7,9 @@ import 'package:booktok/features/library/domain/library_item.dart';
 import 'package:booktok/features/library/library_controller.dart';
 import 'package:booktok/features/reader/comic/comic_reader_screen.dart';
 import 'package:booktok/features/reader/epub/epub_reader_screen.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -104,5 +106,40 @@ void main() {
     await tester.pumpWidget(host(ComicReaderScreen(item: item)));
     await tester.pump();
     expect(find.text('Converter para CBZ'), findsOneWidget);
+  });
+
+  testWidgets('leitura guiada detecta os quadros e avança quadro a quadro', (tester) async {
+    // Página com dois quadros empilhados (borda preta, interior cinza).
+    final page = img.Image(width: 300, height: 450);
+    img.fill(page, color: img.ColorRgb8(255, 255, 255));
+    for (final (y1, y2) in [(20, 210), (240, 430)]) {
+      img.fillRect(page, x1: 20, y1: y1, x2: 280, y2: y2, color: img.ColorRgb8(150, 150, 150));
+      img.drawRect(page, x1: 20, y1: y1, x2: 280, y2: y2, color: img.ColorRgb8(0, 0, 0), thickness: 3);
+    }
+    final png = img.encodePng(page);
+    final cbz = writeZip(sources, 'guiada.cbz', {'p1.png': png, 'p2.png': png});
+    await settings.setComicGuided(true);
+
+    final item = await import(tester, cbz);
+    await tester.pumpWidget(host(ComicReaderScreen(item: item)));
+    await tester.pump();
+    await tester.tapAt(tester.getCenter(find.byType(PageView)));
+    await waitFor(tester, () => find.textContaining('quadros · passo').evaluate().isNotEmpty);
+    expect(find.text('2 quadros · passo 1 de 3'), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('2 quadros · passo 2 de 3'), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('2/2'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Desligar leitura guiada'));
+    await tester.pump();
+    expect(settings.comicGuided, isFalse);
+    await tester.pumpWidget(const SizedBox());
+    await settleIo(tester);
   });
 }

@@ -18,7 +18,7 @@ backend/  # API ASP.NET Core (.NET 10)
 | 2 | Leitor completo de PDF, EPUB e CBZ/CBR | app + backend (CBR→CBZ) | ✅ |
 | 3 | Catálogo (Open Library, Google Books, Comic Vine), só informações e capas | backend + app | ✅ |
 | 4 | Conversor de PDF para EPUB | backend + app | ✅ |
-| 5 | Leitura guiada de quadrinhos, com zoom nos quadros e balões na ordem de leitura | app | ⏳ |
+| 5 | Leitura guiada de quadrinhos, com zoom nos quadros e balões na ordem de leitura | app | ✅ |
 
 ## Começando
 
