@@ -48,6 +48,14 @@ void main() {
     }
   }
 
+  /// Espera o IO real terminar até a condição valer (o CI pode ser lento).
+  Future<void> waitFor(WidgetTester tester, bool Function() condition) async {
+    for (var i = 0; i < 100 && !condition(); i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+    }
+  }
+
   Future<LibraryItem> import(WidgetTester tester, File file) async {
     await tester.runAsync(() => library.importPaths([(path: file.path, name: file.uri.pathSegments.last)]));
     return library.visibleItems.single;
@@ -69,7 +77,7 @@ void main() {
     expect(find.textContaining('Fim.', findRichText: true), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
-    await settleIo(tester);
+    await waitFor(tester, () => library.visibleItems.single.progress?.position == 1);
     expect(library.visibleItems.single.progress?.position, 1);
     await tester.pump(const Duration(seconds: 3));
   });
@@ -84,7 +92,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.pumpWidget(const SizedBox());
-    await settleIo(tester);
+    await waitFor(tester, () => library.visibleItems.single.progress?.position == 1);
     final progress = library.visibleItems.single.progress;
     expect(progress?.total, 3);
     expect(progress?.position, 1);
