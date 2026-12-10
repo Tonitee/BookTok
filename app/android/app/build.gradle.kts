@@ -6,10 +6,14 @@ plugins {
 
 android {
     namespace = "com.booktok.booktok"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications 23 exige compilar com a API 37 ou mais nova
+    // (não muda o targetSdk nem o minSdk).
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
+        // Exigido pelo flutter_local_notifications (lembretes de leitura).
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -46,4 +50,8 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

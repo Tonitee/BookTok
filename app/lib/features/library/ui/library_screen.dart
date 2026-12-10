@@ -1,19 +1,26 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../profile/profile_controller.dart';
+import '../../profile/ui/daily_goal_card.dart';
 import '../../reader/reader_launcher.dart';
 import '../../settings/settings_screen.dart';
+import '../domain/library_item.dart';
 import '../library_controller.dart';
 import 'item_details_sheet.dart';
 import 'library_item_card.dart';
 
 class LibraryScreen extends StatelessWidget {
-  const LibraryScreen({super.key});
+  const LibraryScreen({super.key, this.onOpenProfile});
+
+  /// Abre a aba de perfil (toque no cartão da meta diária).
+  final VoidCallback? onOpenProfile;
 
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<LibraryController>();
     final items = controller.visibleItems;
+    final hasProfile = context.watch<ProfileController?>() != null;
 
     return Scaffold(
       appBar: AppBar(
@@ -84,7 +91,17 @@ class LibraryScreen extends StatelessWidget {
             : const Icon(Icons.add),
         label: Text(controller.importing ? 'Importando…' : 'Importar'),
       ),
-      body: switch ((controller.loading, controller.totalCount, items.length)) {
+      body: Column(
+        children: [
+          if (hasProfile) DailyGoalCard(onTap: onOpenProfile),
+          Expanded(child: _body(context, controller, items)),
+        ],
+      ),
+    );
+  }
+
+  Widget _body(BuildContext context, LibraryController controller, List<LibraryItem> items) {
+    return switch ((controller.loading, controller.totalCount, items.length)) {
         (true, _, _) => const Center(child: CircularProgressIndicator()),
         (_, 0, _) => const _EmptyLibrary(),
         (_, _, 0) => const Center(child: Text('Nada encontrado com esses filtros.')),
@@ -104,8 +121,7 @@ class LibraryScreen extends StatelessWidget {
               onLongPress: () => showItemDetails(context, items[i]),
             ),
           ),
-      },
-    );
+      };
   }
 
   Future<void> _import(BuildContext context) async {

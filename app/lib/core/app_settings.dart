@@ -21,6 +21,11 @@ class AppSettings extends ChangeNotifier {
   static const _kComicRtl = 'comic.rightToLeft';
   static const _kGuided = 'comic.guided';
   static const _kGuidedBalloons = 'comic.guidedBalloons';
+  static const _kDailyGoal = 'profile.dailyGoalMinutes';
+  static const _kReminders = 'profile.reminders';
+  static const _kReminderMinutes = 'profile.reminderMinutes';
+  static const _kReminderSkip = 'profile.reminderSkipIfGoalMet';
+  static const _kSeenAchievements = 'profile.seenAchievements';
 
   /// Endereço padrão do backend em desenvolvimento. No emulador Android,
   /// `10.0.2.2` aponta para o computador.
@@ -76,5 +81,44 @@ class AppSettings extends ChangeNotifier {
   Future<void> setGuidedBalloons(bool value) async {
     await _prefs.setBool(_kGuidedBalloons, value);
     notifyListeners();
+  }
+
+  /// Meta diária de leitura, em minutos (0 = sem meta).
+  int get dailyGoalMinutes => _prefs.getInt(_kDailyGoal) ?? 20;
+
+  Future<void> setDailyGoalMinutes(int value) async {
+    await _prefs.setInt(_kDailyGoal, value.clamp(0, 600));
+    notifyListeners();
+  }
+
+  /// Lembrete diário de leitura ligado.
+  bool get remindersEnabled => _prefs.getBool(_kReminders) ?? false;
+
+  Future<void> setRemindersEnabled(bool value) async {
+    await _prefs.setBool(_kReminders, value);
+    notifyListeners();
+  }
+
+  /// Horário do lembrete, em minutos desde a meia-noite (padrão 20:00).
+  int get reminderMinutes => _prefs.getInt(_kReminderMinutes) ?? 20 * 60;
+
+  Future<void> setReminderMinutes(int value) async {
+    await _prefs.setInt(_kReminderMinutes, value.clamp(0, 24 * 60 - 1));
+    notifyListeners();
+  }
+
+  /// Não lembrar no dia em que a meta já foi cumprida.
+  bool get reminderSkipIfGoalMet => _prefs.getBool(_kReminderSkip) ?? true;
+
+  Future<void> setReminderSkipIfGoalMet(bool value) async {
+    await _prefs.setBool(_kReminderSkip, value);
+    notifyListeners();
+  }
+
+  /// Conquistas já anunciadas ao usuário.
+  Set<String> get seenAchievements => (_prefs.getStringList(_kSeenAchievements) ?? const []).toSet();
+
+  Future<void> setSeenAchievements(Set<String> ids) async {
+    await _prefs.setStringList(_kSeenAchievements, ids.toList()..sort());
   }
 }

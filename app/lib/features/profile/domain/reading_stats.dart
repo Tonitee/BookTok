@@ -1,0 +1,156 @@
+import '../../library/domain/book_format.dart';
+import 'reading_session.dart';
+
+/// Início do dia (meia-noite local) de [t].
+DateTime dayOf(DateTime t) => DateTime(t.year, t.month, t.day);
+
+/// Tempo lido de um item num período.
+class ItemReadingTime {
+  const ItemReadingTime({required this.itemId, required this.title, required this.kind, required this.time});
+
+  final String itemId;
+  final String title;
+  final ContentKind kind;
+  final Duration time;
+}
+
+/// Estatísticas calculadas a partir das sessões de leitura. Tudo em horário
+/// local; sessões que passam da meia-noite são divididas entre os dias.
+class ReadingStats {
+  ReadingStats(Iterable<ReadingSession> sessions)
+    : sessions = List.unmodifiable([...sessions]..sort((a, b) => a.start.compareTo(b.start))) {
+    for (final s in this.sessions) {
+      var cursor = s.start;
+      while (cursor.isBefore(s.end)) {
+        final day = dayOf(cursor);
+        final next = DateTime(day.year, day.month, day.day + 1);
+        final segmentEnd = s.end.isBefore(next) ? s.end : next;
+        _byDay[day] = (_byDay[day] ?? Duration.zero) + segmentEnd.difference(cursor);
+        cursor = segmentEnd;
+      }
+    }
+  }
+
+  static final empty = ReadingStats(const []);
+
+  /// Sessões ordenadas pelo início.
+  final List<ReadingSession> sessions;
+  final _byDay = <DateTime, Duration>{};
+
+  /// Menor tempo num dia para ele contar na sequência de dias lendo.
+  static const streakMinimum = Duration(minutes: 1);
+
+  Duration get total => _byDay.values.fold(Duration.zero, (a, b) => a + b);
+
+  Duration onDay(DateTime day) => _byDay[dayOf(day)] ?? Duration.zero;
+
+  /// Tempo lido em `[from, to)`.
+  Duration between(DateTime from, DateTime to) {
+    var sum = Duration.zero;
+    for (final s in sessions) {
+      sum += _overlap(s, from, to);
+    }
+    return sum;
+  }
+
+  /// Tempo de cada dia do mês (índice 0 = dia 1).
+  List<Duration> daysOfMonth(int year, int month) {
+    final count = DateTime(year, month + 1, 0).day;
+    return [for (var d = 1; d <= count; d++) onDay(DateTime(year, month, d))];
+  }
+
+  /// Tempo de cada mês do ano (índice 0 = janeiro).
+  List<Duration> monthsOfYear(int year) => [
+    for (var m = 1; m <= 12; m++) between(DateTime(year, m), DateTime(year, m + 1)),
+  ];
+
+  /// Tempo por item em `[from, to)`, do mais lido para o menos lido.
+  List<ItemReadingTime> byItem(DateTime from, DateTime to) {
+    final times = <String, Duration>{};
+    final latest = <String, ReadingSession>{};
+    for (final s in sessions) {
+      final t = _overlap(s, from, to);
+      if (t <= Duration.zero) continue;
+      times[s.itemId] = (times[s.itemId] ?? Duration.zero) + t;
+      latest[s.itemId] = s;
+    }
+    final list = [
+      for (final e in times.entries)
+        ItemReadingTime(itemId: e.key, title: latest[e.key]!.title, kind: latest[e.key]!.kind, time: e.value),
+    ]..sort((a, b) => b.time.compareTo(a.time));
+    return list;
+  }
+
+  /// Tempo total por item, desde sempre.
+  Duration totalForItem(String itemId) =>
+      sessions.where((s) => s.itemId == itemId).fold(Duration.zero, (a, s) => a + s.duration);
+
+  /// Dias seguidos lendo, terminando hoje. Se hoje ainda não teve leitura, a
+  /// sequência que terminou ontem continua valendo.
+  int currentStreak(DateTime now) {
+    var day = dayOf(now);
+    if (onDay(day) < streakMinimum) day = DateTime(day.year, day.month, day.day - 1);
+    var count = 0;
+    while (onDay(day) >= streakMinimum) {
+      count++;
+      day = DateTime(day.year, day.month, day.day - 1);
+    }
+    return count;
+  }
+
+  /// Maior sequência de dias seguidos lendo.
+  int get longestStreak {
+    final days = _byDay.entries.where((e) => e.value >= streakMinimum).map((e) => e.key).toList()..sort();
+    var best = 0;
+    var run = 0;
+    DateTime? previous;
+    for (final d in days) {
+      final expected = previous == null ? null : DateTime(previous.year, previous.month, previous.day + 1);
+      run = d == expected ? run + 1 : 1;
+      if (run > best) best = run;
+      previous = d;
+    }
+    return best;
+  }
+
+  /// Quantos dias bateram a meta.
+  int daysMeetingGoal(Duration goal) => goal <= Duration.zero ? 0 : _byDay.values.where((t) => t >= goal).length;
+
+  /// Número de dias com alguma leitura.
+  int get daysRead => _byDay.values.where((t) => t >= streakMinimum).length;
+
+  Duration get longestSession => sessions.fold(Duration.zero, (a, s) => s.duration > a ? s.duration : a);
+
+  /// Se houve leitura em algum momento entre as horas [fromHour] e [toHour]
+  /// (ex.: 0 e 5 para madrugada).
+  bool readDuringHours(int fromHour, int toHour) {
+    for (final s in sessions) {
+      var day = dayOf(s.start);
+      while (day.isBefore(s.end)) {
+        final from = DateTime(day.year, day.month, day.day, fromHour);
+        final to = DateTime(day.year, day.month, day.day, toHour);
+        if (_overlap(s, from, to) >= streakMinimum) return true;
+        day = DateTime(day.year, day.month, day.day + 1);
+      }
+    }
+    return false;
+  }
+
+  /// Itens diferentes já lidos de cada tipo.
+  int distinctItems(ContentKind kind) => sessions.where((s) => s.kind == kind).map((s) => s.itemId).toSet().length;
+
+  static Duration _overlap(ReadingSession s, DateTime from, DateTime to) {
+    final start = s.start.isAfter(from) ? s.start : from;
+    final end = s.end.isBefore(to) ? s.end : to;
+    return end.isAfter(start) ? end.difference(start) : Duration.zero;
+  }
+}
+
+/// "1 h 05 min", "12 min", "40 s".
+String formatDuration(Duration d, {bool seconds = false}) {
+  final h = d.inHours;
+  final m = d.inMinutes % 60;
+  if (h > 0) return m == 0 ? '$h h' : '$h h ${m.toString().padLeft(2, '0')} min';
+  if (d.inMinutes > 0 || !seconds) return '${d.inMinutes} min';
+  return '${d.inSeconds} s';
+}

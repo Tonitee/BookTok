@@ -1,25 +1,51 @@
 import 'dart:io';
 
 import 'package:booktok/app/booktok_app.dart';
+import 'package:booktok/core/app_settings.dart';
 import 'package:booktok/features/library/data/library_repository.dart';
 import 'package:booktok/features/library/library_controller.dart';
+import 'package:booktok/features/profile/data/sessions_repository.dart';
+import 'package:booktok/features/profile/profile_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   testWidgets('mostra a biblioteca vazia e a navegação', (tester) async {
     final dir = Directory.systemTemp.createTempSync('booktok_widget_');
     addTearDown(() => dir.deleteSync(recursive: true));
-    final controller = LibraryController(LibraryRepository(dir));
-    await tester.runAsync(controller.load);
+    SharedPreferences.setMockInitialValues({});
+    late final AppSettings settings;
+    late final LibraryController controller;
+    late final ProfileController profile;
+    await tester.runAsync(() async {
+      settings = await AppSettings.load();
+      controller = LibraryController(LibraryRepository(Directory('${dir.path}/library')));
+      profile = ProfileController(
+        repository: SessionsRepository(Directory('${dir.path}/profile')),
+        settings: settings,
+        library: controller,
+      );
+      await controller.load();
+      await profile.load();
+    });
 
     await tester.pumpWidget(
-      ChangeNotifierProvider.value(value: controller, child: const BookTokApp()),
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: settings),
+          ChangeNotifierProvider.value(value: controller),
+          ChangeNotifierProvider.value(value: profile),
+        ],
+        child: const BookTokApp(),
+      ),
     );
     await tester.pumpAndSettle();
 
     expect(find.text('Sua biblioteca está vazia'), findsOneWidget);
     expect(find.text('Importar'), findsOneWidget);
     expect(find.text('Catálogo'), findsOneWidget);
+    expect(find.text('Perfil'), findsOneWidget);
+    expect(find.text('Meta de hoje'), findsOneWidget);
   });
 }
