@@ -87,9 +87,18 @@ class ParagraphTextLayout implements SelectableTextLayout {
 
   bool get isEmpty => _paragraphs.isEmpty;
 
+  /// Parágrafo do caractere [index]. Na divisa entre dois (fim de um =
+  /// começo do outro), fica com o que tem uma palavra encostada ali.
   _Para? _paraOf(int index) {
-    for (final p in _paragraphs) {
-      if (index < p.base + p.text.length) return p;
+    for (var i = 0; i < _paragraphs.length; i++) {
+      final p = _paragraphs[i];
+      final end = p.base + p.text.length;
+      if (index < end) return p;
+      if (index == end) {
+        final next = i + 1 < _paragraphs.length ? _paragraphs[i + 1] : null;
+        final nextStartsHere = next != null && next.base == index && _wordChar.hasMatch(next.text[0]);
+        return nextStartsHere ? next : p;
+      }
     }
     return _paragraphs.isEmpty ? null : _paragraphs.last;
   }

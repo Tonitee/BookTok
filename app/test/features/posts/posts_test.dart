@@ -5,6 +5,7 @@ import 'package:booktok/features/posts/data/posts_repository.dart';
 import 'package:booktok/features/posts/domain/quote_post.dart';
 import 'package:booktok/features/posts/posts_controller.dart';
 import 'package:booktok/features/posts/ui/post_parts.dart';
+import 'package:booktok/features/reader/widgets/quote_selection.dart';
 import 'package:booktok/features/reader/widgets/reader_zones.dart';
 import 'package:booktok/features/reader/widgets/selectable_text_layout.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -110,6 +111,13 @@ void main() {
       final r = layout.rectsFor(0, 13);
       expect(r, hasLength(2));
       expect(r.first, const Rect.fromLTWH(0, 0, 90, 14));
+    });
+
+    test('estender até depois da última palavra inclui a pontuação', () {
+      final start = QuoteSelection.start(layout, const Offset(5, 7))!;
+      expect(start.text, 'Olá');
+      final extended = start.extendTo(const Offset(95, 7));
+      expect(extended.text, 'Olá mundo');
     });
 
     test('wordIn pega a palavra com acento e apóstrofo', () {

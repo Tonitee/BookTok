@@ -334,7 +334,9 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
     if (host is! RenderBox || content is! RenderBox) return;
     final layout = ParagraphTextLayout.of(host: host, content: content, visible: _visibleRect);
     final selection = QuoteSelection.start(layout, host.globalToLocal(d.globalPosition));
-    if (selection != null) setState(() => _selection = selection);
+    if (selection == null) return;
+    HapticFeedback.selectionClick();
+    setState(() => _selection = selection);
   }
 
   void _onLongPressMove(LongPressMoveUpdateDetails d) {
@@ -353,8 +355,11 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
     final doc = _doc;
     final sel = _selection;
     if (doc == null || sel == null) return;
-    final start = _contentHeight <= 0 ? 0.0 : (_starts[_page] / _contentHeight).clamp(0.0, 1.0);
-    final percent = doc.bookFraction(_chapter, start);
+    // Como na barra da biblioteca: quanto do livro foi lido até o fim desta página.
+    final end = _contentHeight <= 0
+        ? 1.0
+        : (_page + 1 < _starts.length ? _starts[_page + 1] / _contentHeight : 1.0).clamp(0.0, 1.0);
+    final percent = doc.bookFraction(_chapter, end);
     final location = QuoteLocation(
       label: 'Capítulo ${_chapter + 1} · ${(percent * 100).round()}%',
       chapter: _chapter,

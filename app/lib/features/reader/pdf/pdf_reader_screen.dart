@@ -172,6 +172,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
     }
     var selection = QuoteSelection.start(layout, local);
     if (selection == null) return;
+    HapticFeedback.selectionClick();
     if (_pendingMove != null) selection = selection.extendTo(_pendingMove!);
     if (_pressEnded) selection = selection.settled();
     setState(() {

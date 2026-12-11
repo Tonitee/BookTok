@@ -26,7 +26,6 @@ class QuoteSelection {
     if (index == null) return null;
     final word = layout.wordAt(index);
     if (word.end <= word.start) return null;
-    HapticFeedback.selectionClick();
     return QuoteSelection(layout: layout, anchor: word, range: word);
   }
 
@@ -37,7 +36,8 @@ class QuoteSelection {
     final word = layout.wordAt(index);
     final range = index < anchor.start
         ? TextRange(start: word.start, end: anchor.end)
-        : TextRange(start: anchor.start, end: math.max(anchor.end, word.end));
+        // Pega a palavra inteira e a pontuação até o dedo ("bolso.").
+        : TextRange(start: anchor.start, end: math.max(anchor.end, math.max(word.end, index)));
     return QuoteSelection(layout: layout, anchor: anchor, range: range, dragging: dragging);
   }
 
