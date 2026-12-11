@@ -14,7 +14,8 @@ import 'widgets/book_open_route.dart';
 
 /// Abre o leitor certo para o formato do item, contando o tempo de leitura.
 /// A capa cresce de [from] (onde ela está na tela, em coordenadas globais) e
-/// abre como um livro. Ao fechar, anuncia as conquistas desbloqueadas.
+/// abre como um livro; ao fechar, volta para onde a capa do item estiver na
+/// tela nesse momento (CoverAnchor). Depois anuncia as conquistas desbloqueadas.
 Future<void> openReader(BuildContext context, LibraryItem item, {Rect? from}) async {
   final library = context.read<LibraryController>();
   final path = library.fileFor(item).path;
@@ -30,6 +31,7 @@ Future<void> openReader(BuildContext context, LibraryItem item, {Rect? from}) as
     BookOpenRoute<void>(
       builder: (_) => screen,
       from: from,
+      itemId: item.id,
       cover: BookCover(item: item, cover: library.coverFor(item)),
     ),
   );
