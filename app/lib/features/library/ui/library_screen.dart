@@ -84,12 +84,16 @@ class LibraryScreen extends StatelessWidget {
           ),
         ),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: controller.importing ? null : () => _import(context),
-        icon: controller.importing
-            ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
-            : const Icon(Icons.add),
-        label: Text(controller.importing ? 'Importando…' : 'Importar'),
+      // Sobe o botão acima do menu flutuante da tela principal.
+      floatingActionButton: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+        child: FloatingActionButton.extended(
+          onPressed: controller.importing ? null : () => _import(context),
+          icon: controller.importing
+              ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.add),
+          label: Text(controller.importing ? 'Importando…' : 'Importar'),
+        ),
       ),
       body: Column(
         children: [
@@ -106,12 +110,12 @@ class LibraryScreen extends StatelessWidget {
         (_, 0, _) => const _EmptyLibrary(),
         (_, _, 0) => const Center(child: Text('Nada encontrado com esses filtros.')),
         _ => GridView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+            padding: EdgeInsets.fromLTRB(20, 20, 20, 96 + MediaQuery.paddingOf(context).bottom),
             gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
               maxCrossAxisExtent: 180,
-              childAspectRatio: 0.52,
-              crossAxisSpacing: 16,
-              mainAxisSpacing: 16,
+              childAspectRatio: 0.5,
+              crossAxisSpacing: 20,
+              mainAxisSpacing: 24,
             ),
             itemCount: items.length,
             itemBuilder: (context, i) => LibraryItemCard(

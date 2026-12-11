@@ -44,8 +44,8 @@ void main() {
 
     expect(find.text('Sua biblioteca está vazia'), findsOneWidget);
     expect(find.text('Importar'), findsOneWidget);
-    expect(find.text('Catálogo'), findsOneWidget);
-    expect(find.text('Perfil'), findsOneWidget);
+    expect(find.byTooltip('Catálogo'), findsOneWidget);
+    expect(find.byTooltip('Perfil'), findsOneWidget);
     expect(find.text('Meta de hoje'), findsOneWidget);
   });
 }

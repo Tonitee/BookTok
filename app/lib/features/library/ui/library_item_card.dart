@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../domain/book_format.dart';
 import '../domain/library_item.dart';
+import 'book_cover.dart';
 
 class LibraryItemCard extends StatelessWidget {
   const LibraryItemCard({super.key, required this.item, required this.cover, required this.onTap, this.onLongPress});
@@ -13,39 +14,33 @@ class LibraryItemCard extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
 
+  /// Fração lida (0 a 1), ou null se nunca foi aberto. Hoje vem de [LibraryItem.progress].
+  double? get progress => item.progress?.fraction;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return InkWell(
+    final progress = this.progress;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: onTap,
       onLongPress: onLongPress,
-      borderRadius: BorderRadius.circular(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: CoverImage(item: item, cover: cover),
-                ),
-                Positioned(top: 6, right: 6, child: FormatBadge(format: item.format)),
-                if (item.progress != null)
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    child: ClipRRect(
-                      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(12)),
-                      child: LinearProgressIndicator(value: item.progress!.fraction, minHeight: 4),
-                    ),
-                  ),
-              ],
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: AspectRatio(aspectRatio: 2 / 3, child: BookCover(item: item, cover: cover)),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
+          // Espaço sempre reservado para as capas ficarem alinhadas na grade.
+          SizedBox(
+            height: 5,
+            child: progress != null && progress > 0 ? FloatingProgressBar(value: progress) : null,
+          ),
+          const SizedBox(height: 10),
           Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleSmall),
           Text(
             item.author ?? '',
