@@ -382,12 +382,34 @@ class _CoverFlow extends StatefulWidget {
   State<_CoverFlow> createState() => _CoverFlowState();
 }
 
-class _CoverFlowState extends State<_CoverFlow> {
+class _CoverFlowState extends State<_CoverFlow> with WidgetsBindingObserver {
   final _controller = PageController(viewportFraction: 0.5);
 
   /// Área das capas, para achar na tela onde está a capa tocada.
   final _flowKey = GlobalKey();
   int _current = 0;
+  bool _ticking = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // A aba volta a ficar visível: se o carrossel parou no meio do caminho
+    // (a animação foi pausada com a aba escondida), encaixa numa capa.
+    final ticking = TickerMode.valuesOf(context).enabled;
+    if (ticking && !_ticking) _settleSoon();
+    _ticking = ticking;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _settleSoon();
+  }
 
   @override
   void didUpdateWidget(_CoverFlow old) {
@@ -397,12 +419,15 @@ class _CoverFlowState extends State<_CoverFlow> {
         widget.reads.isNotEmpty &&
         old.reads.first.item.id != widget.reads.first.item.id &&
         _controller.hasClients) {
+      _current = 0;
       _controller.jumpToPage(0);
     }
+    _settleSoon();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _controller.dispose();
     super.dispose();
   }
@@ -412,13 +437,39 @@ class _CoverFlowState extends State<_CoverFlow> {
     return _current.toDouble();
   }
 
+  /// A capa em foco: a que está mais perto do centro agora. O título, os
+  /// pontinhos e o toque usam a mesma posição que desenha as capas, então
+  /// nunca discordam de qual capa está reta no meio.
+  int get _focus => widget.reads.isEmpty ? 0 : _page.round().clamp(0, widget.reads.length - 1);
+
+  /// Se o carrossel ficou parado entre duas capas (sem ninguém arrastando nem
+  /// animando), leva até a capa mais perto, para nunca ficar uma capa torta no
+  /// meio ou uma reta fora do lugar.
+  void _settleSoon() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_controller.hasClients) return;
+      final position = _controller.position;
+      if (!position.haveDimensions || position.isScrollingNotifier.value) return;
+      final page = _controller.page ?? 0;
+      final target = page.round().clamp(0, (widget.reads.length - 1).clamp(0, 1 << 30));
+      if ((page - target).abs() < 0.001) return;
+      _controller.animateToPage(target, duration: const Duration(milliseconds: 250), curve: Curves.easeOutCubic);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final reads = widget.reads;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final current = reads[_current.clamp(0, reads.length - 1)];
+    return ListenableBuilder(
+      listenable: _controller,
+      builder: (context, _) => _build(context, reads, theme, scheme, reads[_focus]),
+    );
+  }
 
+  Widget _build(BuildContext context, List<_WeekRead> reads, ThemeData theme, ColorScheme scheme, _WeekRead current) {
+    final focus = _focus;
     return LayoutBuilder(
       builder: (context, outer) {
         // Capas + pontinhos + texto ficam juntos, centralizados na altura que sobra.
@@ -467,7 +518,7 @@ class _CoverFlowState extends State<_CoverFlow> {
                             child: PageView.builder(
                               controller: _controller,
                               itemCount: reads.length,
-                              onPageChanged: (i) => setState(() => _current = i),
+                              onPageChanged: (i) => _current = i,
                               itemBuilder: (_, _) => const SizedBox.expand(),
                             ),
                           ),
@@ -491,7 +542,7 @@ class _CoverFlowState extends State<_CoverFlow> {
                       height: 8,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: i == _current ? scheme.onSurface : scheme.onSurface.withValues(alpha: 0.28),
+                        color: i == focus ? scheme.onSurface : scheme.onSurface.withValues(alpha: 0.28),
                       ),
                     ),
                 ],
@@ -576,15 +627,16 @@ class _CoverFlowState extends State<_CoverFlow> {
   /// Toque na capa atual abre o leitor; numa das outras, traz ela para o centro.
   void _tap(Offset pos, double baseLeft, double coverW, double coverH, {required bool open}) {
     final page = _page;
+    final focus = _focus;
     final candidates = [for (var i = 0; i < widget.reads.length; i++) i]
       ..sort((a, b) => (a - page).abs().compareTo((b - page).abs()));
     for (final i in candidates) {
       final l = _layout(i - page, baseLeft, coverW);
       if (l.opacity <= 0) continue;
-      final w = coverW * l.scale * (i == _current ? 1 : 0.6);
+      final w = coverW * l.scale * (i == focus ? 1 : 0.6);
       final rect = Rect.fromLTWH(l.rightSide ? l.left + coverW - w : l.left, 8, w, coverH);
       if (!rect.contains(pos)) continue;
-      if (i == _current) {
+      if (i == focus) {
         final item = widget.reads[i].item;
         final box = _flowKey.currentContext?.findRenderObject() as RenderBox?;
         final cover = Rect.fromLTWH(baseLeft, 8, coverW, coverH);
