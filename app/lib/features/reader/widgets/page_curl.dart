@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'page_bend.dart';
+import 'reader_zones.dart';
 
 /// Virada de página com a folha inteira se curvando em 3D e seguindo o dedo,
 /// como no Play Livros (desenho em page_bend.dart).
@@ -25,6 +26,7 @@ class PageCurl extends StatefulWidget {
     this.enabled = true,
     this.rightToLeft = false,
     this.paperColor = Colors.white,
+    this.centerSafeZone = true,
   });
 
   /// A página atual (o leitor de verdade).
@@ -45,6 +47,10 @@ class PageCurl extends StatefulWidget {
 
   /// Cor do verso da folha.
   final Color paperColor;
+
+  /// Arrastos que começam no centro da tela (a zona segura, ver
+  /// [ReaderZones]) não viram a página; só os que começam nas bordas.
+  final bool centerSafeZone;
 
   @override
   State<PageCurl> createState() => PageCurlState();
@@ -135,6 +141,10 @@ class PageCurlState extends State<PageCurl> with SingleTickerProviderStateMixin 
   void _onDragStart(DragStartDetails d) {
     _fastForward();
     if (_phase != _Phase.idle) {
+      _dragStart = null;
+      return;
+    }
+    if (widget.centerSafeZone && ReaderZones.isCenter(d.localPosition.dx, _size.width)) {
       _dragStart = null;
       return;
     }

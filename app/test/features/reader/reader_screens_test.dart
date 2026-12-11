@@ -5,6 +5,9 @@ import 'package:booktok/core/backend_client.dart';
 import 'package:booktok/features/library/data/library_repository.dart';
 import 'package:booktok/features/library/domain/library_item.dart';
 import 'package:booktok/features/library/library_controller.dart';
+import 'package:booktok/features/posts/data/posts_repository.dart';
+import 'package:booktok/features/posts/posts_controller.dart';
+import 'package:booktok/features/reader/widgets/quote_selection.dart';
 import 'package:booktok/features/reader/comic/comic_reader_screen.dart';
 import 'package:booktok/features/reader/comic/guided/text_popup.dart';
 import 'package:booktok/features/reader/epub/epub_reader_screen.dart';
@@ -22,6 +25,7 @@ void main() {
   late Directory sources;
   late LibraryController library;
   late AppSettings settings;
+  late PostsController posts;
 
   setUp(() async {
     sources = Directory.systemTemp.createTempSync('booktok_rs_src_');
@@ -33,6 +37,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     settings = await AppSettings.load();
     library = LibraryController(LibraryRepository(libDir));
+    posts = PostsController(PostsRepository(Directory('${libDir.path}/profile')));
   });
 
   Widget host(Widget child) => MultiProvider(
@@ -40,6 +45,7 @@ void main() {
           ChangeNotifierProvider.value(value: settings),
           Provider(create: (_) => BackendClient(settings)),
           ChangeNotifierProvider.value(value: library),
+          ChangeNotifierProvider.value(value: posts),
         ],
         child: MaterialApp(home: child),
       );
@@ -88,6 +94,50 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   });
 
+  testWidgets('EPUB: segurar o dedo seleciona um trecho e cria um post ligado ao livro', (tester) async {
+    final item = await import(tester, writeEpub(sources, 'dom.epub'));
+    await tester.pumpWidget(host(EpubReaderScreen(item: item, filePath: library.fileFor(item).path)));
+    await settleIo(tester);
+    await tester.pump(const Duration(milliseconds: 500));
+
+    // Toque no centro (zona segura) só esconde/mostra os controles.
+    final size = tester.getSize(find.byType(EpubReaderScreen));
+    await tester.tapAt(Offset(size.width / 2, size.height / 2));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Capítulo 1 de 2'), findsOneWidget);
+
+    final text = find.textContaining('Uma noite destas', findRichText: true);
+    final start = tester.getTopLeft(text) + const Offset(6, 12);
+    final gesture = await tester.startGesture(start);
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(find.byType(QuoteSelectionLayer), findsOneWidget);
+    await gesture.moveBy(const Offset(120, 0));
+    await tester.pump();
+    await gesture.up();
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('quote-create-post')));
+    await tester.pumpAndSettle();
+    expect(find.text('Novo post'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('post-comment')), 'Que começo!');
+    await tester.tap(find.byKey(const Key('post-publish')));
+    await settleIo(tester);
+    await tester.pumpAndSettle();
+
+    final post = posts.posts.single;
+    expect(post.quote, startsWith('Uma noite'));
+    expect(post.comment, 'Que começo!');
+    expect(post.itemId, item.id);
+    expect(post.bookTitle, 'Dom Casmurro');
+    expect(post.bookAuthor, 'Machado de Assis');
+    expect(post.location.label, startsWith('Capítulo 1'));
+    expect(find.byType(QuoteSelectionLayer), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await settleIo(tester);
+    await tester.pump(const Duration(seconds: 3));
+  });
+
   testWidgets('EPUB em páginas: só o que cabe na tela, virando entre capítulos', (tester) async {
     final long = List.generate(60, (i) => '<p>Parágrafo $i de um capítulo bem comprido, para ocupar várias telas.</p>').join();
     final item = await import(tester, writeEpub(sources, 'longo.epub', chapter1Extra: long));
@@ -122,7 +172,8 @@ void main() {
     }
 
     // Deslizar também vira; voltando do capítulo 2 cai na última página do 1.
-    await tester.fling(find.byType(EpubReaderScreen), const Offset(-300, 0), 1000);
+    // (a partir da borda; arrastar no centro é a zona segura e não vira).
+    await tester.flingFrom(Offset(size.width - 40, size.height / 2), const Offset(-300, 0), 1000);
     await tester.pump();
     expect(footer(), '3 de $total');
     for (var i = 3; i <= total; i++) {
@@ -215,9 +266,9 @@ void main() {
     var item = await import(tester, writeCbz(sources, 'hq.cbz'));
     await tester.pumpWidget(host(ComicReaderScreen(item: item)));
     await tester.pump();
-    await tester.drag(find.byType(PageView), const Offset(-600, 0));
+    await tester.dragFrom(tester.getTopRight(find.byType(PageView)) + const Offset(-20, 300), const Offset(-600, 0));
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(PageView), const Offset(-600, 0));
+    await tester.dragFrom(tester.getTopRight(find.byType(PageView)) + const Offset(-20, 300), const Offset(-600, 0));
     await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox());
     await waitFor(tester, () => library.visibleItems.single.progress?.position == 2);
@@ -237,7 +288,7 @@ void main() {
     await tester.pump();
 
     expect(find.byType(PageView), findsOneWidget);
-    await tester.drag(find.byType(PageView), const Offset(-600, 0));
+    await tester.dragFrom(tester.getTopRight(find.byType(PageView)) + const Offset(-20, 300), const Offset(-600, 0));
     await tester.pumpAndSettle();
 
     await tester.pumpWidget(const SizedBox());

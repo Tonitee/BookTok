@@ -9,8 +9,13 @@ import '../../library/domain/library_item.dart';
 import '../../library/domain/reading_progress.dart';
 import '../../library/library_controller.dart';
 import '../../profile/ui/reading_time_tracker.dart';
+import '../../posts/domain/quote_post.dart';
+import '../../posts/ui/create_post_sheet.dart';
 import '../widgets/page_curl.dart';
+import '../widgets/quote_selection.dart';
+import '../widgets/selectable_text_layout.dart';
 import '../widgets/reader_overlay.dart';
+import '../widgets/reader_zones.dart';
 import '../widgets/zoomable_page.dart';
 
 class PdfReaderScreen extends StatefulWidget {
@@ -37,6 +42,15 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
   bool _chrome = true;
   bool _zoomed = false;
   Timer? _saveDebounce;
+
+  // Seleção de trechos (toque longo), só em PDFs com texto.
+  final _pageHosts = <int, GlobalKey>{};
+  final _texts = <int, Future<PdfPageText>>{};
+  QuoteSelection? _selection;
+  int? _selectionPage;
+  int _pressToken = 0;
+  Offset? _pendingMove;
+  bool _pressEnded = false;
 
   @override
   void initState() {
@@ -91,6 +105,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
     setState(() {
       _page = page;
       _zoomed = false;
+      _selection = null;
     });
     ReaderPageNotification(page).dispatch(context);
     _saveDebounce?.cancel();
@@ -105,14 +120,128 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
   void _turn(bool forward) => _curl.currentState?.turn(forward);
 
   void _onTapUp(TapUpDetails details, double width) {
-    final x = details.localPosition.dx / width;
-    if (x < 0.3 && !_zoomed) {
-      _turn(false);
-    } else if (x > 0.7 && !_zoomed) {
-      _turn(true);
-    } else {
-      setState(() => _chrome = !_chrome);
+    if (_selection != null) return setState(() => _selection = null);
+    switch (_zoomed ? ReaderZone.center : ReaderZones.of(details.localPosition.dx, width)) {
+      case ReaderZone.previous:
+        _turn(false);
+      case ReaderZone.next:
+        _turn(true);
+      case ReaderZone.center:
+        setState(() => _chrome = !_chrome);
     }
+  }
+
+  // ---------- Seleção de trechos ----------
+
+  GlobalKey _hostFor(int page) => _pageHosts.putIfAbsent(page, GlobalKey.new);
+
+  RenderBox? _host(int page) {
+    final box = _pageHosts[page]?.currentContext?.findRenderObject();
+    return box is RenderBox && box.hasSize ? box : null;
+  }
+
+  Future<void> _onLongPressStart(LongPressStartDetails d) async {
+    final n = _page;
+    final document = _document;
+    final host = _host(n);
+    if (document == null || host == null) return;
+    final local = host.globalToLocal(d.globalPosition);
+    if (!(Offset.zero & host.size).inflate(8).contains(local)) return;
+    final token = ++_pressToken;
+    _pendingMove = null;
+    _pressEnded = false;
+    final page = document.pages[n - 1];
+    final PdfPageText text;
+    try {
+      text = await (_texts[n] ??= page.loadStructuredText(ensureLoaded: true));
+    } catch (_) {
+      _texts.remove(n);
+      return;
+    }
+    if (!mounted || token != _pressToken || _page != n) return;
+    final size = _host(n)?.size ?? host.size;
+    final count = text.charRects.length < text.fullText.length ? text.charRects.length : text.fullText.length;
+    final layout = CharRectsTextLayout(text.fullText.substring(0, count), [
+      for (final r in text.charRects.take(count)) r.toRect(page: page, scaledPageSize: size),
+    ]);
+    if (layout.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Esta página não tem texto selecionável (é uma imagem).')),
+      );
+      return;
+    }
+    var selection = QuoteSelection.start(layout, local);
+    if (selection == null) return;
+    if (_pendingMove != null) selection = selection.extendTo(_pendingMove!);
+    if (_pressEnded) selection = selection.settled();
+    setState(() {
+      _selection = selection;
+      _selectionPage = n;
+    });
+  }
+
+  void _onLongPressMove(LongPressMoveUpdateDetails d) {
+    final host = _host(_page);
+    if (host == null) return;
+    final local = host.globalToLocal(d.globalPosition);
+    final sel = _selection;
+    if (sel == null) {
+      _pendingMove = local;
+    } else if (sel.dragging) {
+      setState(() => _selection = sel.extendTo(local));
+    }
+  }
+
+  void _onLongPressEnd(LongPressEndDetails d) {
+    _pressEnded = true;
+    final sel = _selection;
+    if (sel != null && sel.dragging) setState(() => _selection = sel.settled());
+  }
+
+  Future<void> _createPost(String quote) async {
+    final n = _selectionPage ?? _page;
+    setState(() => _selection = null);
+    final post = await showCreatePostSheet(
+      context,
+      item: widget.item,
+      quote: quote,
+      location: QuoteLocation(label: 'pág. $n', page: n, percent: _pageCount == 0 ? null : n / _pageCount),
+    );
+    if (post != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Post publicado no seu perfil')));
+    }
+  }
+
+  /// A página do PDF com a camada de seleção por cima (dentro do zoom).
+  Widget _decoratedPage(int n, Size pageSize, RawImage? image) {
+    final selection = _selectionPage == n ? _selection : null;
+    return Align(
+      child: AspectRatio(
+        aspectRatio: pageSize.width / pageSize.height,
+        child: Stack(
+          key: _hostFor(n),
+          fit: StackFit.expand,
+          clipBehavior: Clip.none,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: image == null ? Colors.white : Colors.transparent,
+                boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 4, offset: Offset(2, 2))],
+              ),
+            ),
+            ?image,
+            if (selection != null)
+              QuoteSelectionLayer(
+                selection: selection,
+                color: const Color(0xFF8E7CF0),
+                onChanged: (s) => setState(() => _selection = s),
+                onDismiss: () => setState(() => _selection = null),
+                onCreatePost: _createPost,
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -178,17 +307,26 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
     final current = _page.clamp(1, count);
     Widget pageView(int n) => Padding(
       padding: EdgeInsets.fromLTRB(8, MediaQuery.paddingOf(context).top + 8, 8, MediaQuery.paddingOf(context).bottom + 8),
-      child: PdfPageView(key: ValueKey(n), document: document, pageNumber: n),
+      child: PdfPageView(
+        key: ValueKey(n),
+        document: document,
+        pageNumber: n,
+        decorationBuilder: (context, size, page, image) => _decoratedPage(n, size, image),
+      ),
     );
     return LayoutBuilder(
       builder: (context, constraints) => PageCurl(
         key: _curl,
-        enabled: !_zoomed,
+        enabled: !_zoomed && _selection == null,
         canTurn: _canTurn,
         onTurn: (forward) => _goTo(_page + (forward ? 1 : -1)),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapUp: (d) => _onTapUp(d, constraints.maxWidth),
+          // Segurar o dedo sobre o texto seleciona um trecho para virar post.
+          onLongPressStart: _onLongPressStart,
+          onLongPressMoveUpdate: _onLongPressMove,
+          onLongPressEnd: _onLongPressEnd,
           child: ColoredBox(
             color: background,
             child: Stack(

@@ -7,6 +7,8 @@ import 'core/app_settings.dart';
 import 'core/backend_client.dart';
 import 'features/library/data/library_repository.dart';
 import 'features/library/library_controller.dart';
+import 'features/posts/data/posts_repository.dart';
+import 'features/posts/posts_controller.dart';
 import 'features/profile/data/reading_reminders.dart';
 import 'features/profile/data/sessions_repository.dart';
 import 'features/profile/profile_controller.dart';
@@ -18,6 +20,7 @@ Future<void> main() async {
   final settings = await AppSettings.load();
   final repository = await LibraryRepository.openDefault();
   final sessions = await SessionsRepository.openDefault();
+  final posts = PostsController(await PostsRepository.openDefault())..load();
   final reminders = await LocalReadingReminders.create();
   final library = LibraryController(repository, pdfCoverRenderer: renderPdfCover)..load();
 
@@ -27,6 +30,7 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: settings),
         Provider(create: (_) => BackendClient(settings)),
         ChangeNotifierProvider.value(value: library),
+        ChangeNotifierProvider.value(value: posts),
         ChangeNotifierProvider(
           create: (_) => ProfileController(
             repository: sessions,
