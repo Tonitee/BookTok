@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import '../../../core/app_settings.dart';
 import '../../library/domain/library_item.dart';
 import '../../library/domain/reading_progress.dart';
+import '../../profile/ui/reading_time_tracker.dart';
 import '../../library/library_controller.dart';
 import '../widgets/page_curl.dart';
 import '../widgets/reader_overlay.dart';
@@ -132,6 +133,7 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
   void _markMoved() {
     _position = _positionOfPage(_page) ?? _position;
     _moved = true;
+    ReaderPageNotification('$_chapter:$_page').dispatch(context);
     _scheduleSave();
   }
 

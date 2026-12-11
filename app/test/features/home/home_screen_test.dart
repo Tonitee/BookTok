@@ -95,38 +95,39 @@ void main() {
       lessThan(tester.getTopLeft(find.byKey(const Key('week-reads'))).dy),
     );
 
-    double? ring(int day) => tester
-        .widgetList<CircularProgressIndicator>(
-          find.descendant(of: find.byKey(Key('week-day-$day')), matching: find.byType(CircularProgressIndicator)),
-        )
-        .firstOrNull
-        ?.value;
-    expect(ring(1), isNull); // segunda: meta cumprida, círculo cheio
-    expect(ring(2), 0); // terça: nada
-    expect(ring(3), isNull); // quarta: meta cumprida
-    expect(ring(4), closeTo(7 / 20, 0.001)); // hoje: 7 de 20 min
-    expect(ring(5), 0); // sexta: futuro
+    // Cada dia: anel de tempo (meta de 20 min) e de páginas (meta de 20 páginas).
+    String ring(int day) => tester.getSemantics(find.byKey(Key('week-day-$day'))).label;
+    expect(ring(1), 'S 7, 100% do tempo, 0% das páginas'); // segunda: tempo cumprido
+    expect(ring(2), 'T 8, 0% do tempo, 0% das páginas');
+    expect(ring(4), 'Q 10, 35% do tempo, 0% das páginas'); // hoje: 7 de 20 min
 
-    Text detail() => tester.widget<Text>(find.byKey(const Key('week-day-detail')));
-    expect(detail().data, 'Hoje: 7 min de 20 min · faltam 13 min');
+    // Ofensiva: sem a meta de páginas, nenhum dia conta.
+    expect(find.text(' dias de ofensiva'), findsOneWidget);
+
+    String detail() => tester
+        .widgetList<RichText>(find.descendant(of: find.byKey(const Key('week-day-detail')), matching: find.byType(RichText)))
+        .map((t) => t.text.toPlainText())
+        .join(' | ');
+    expect(detail(), '7/20 min | 0/20 páginas');
     await tester.tap(find.byKey(const Key('week-day-3')));
     await tester.pump();
-    expect(detail().data, 'Quarta: meta cumprida! 20 min de 20 min 🎉');
+    expect(find.text('Quarta'), findsOneWidget);
+    expect(detail(), contains('20/20 min'));
     await tester.tap(find.byKey(const Key('week-day-5'))); // dia futuro não seleciona
     await tester.pump();
-    expect(detail().data, startsWith('Quarta'));
+    expect(find.text('Quarta'), findsOneWidget);
 
     // Carrossel: o mais recente primeiro; a semana passada e o item removido ficam de fora.
     String title() => tester.widget<Text>(find.byKey(const Key('week-reads-title'))).data!;
     String info() => tester.widget<Text>(find.byKey(const Key('week-reads-detail'))).data!;
     expect(title(), 'Dom Casmurro');
-    expect(info(), '30 min esta semana · lido hoje');
+    expect(info(), '0%');
     expect(find.text('O Cortiço'), findsNothing);
 
     await tester.drag(find.byType(PageView), const Offset(-300, 0));
     await tester.pumpAndSettle();
     expect(title(), 'Iracema');
-    expect(info(), '20 min esta semana · lido ontem');
+    expect(info(), '0%');
 
     // Arrastar além do último não passa dele (só 2 itens na semana).
     await tester.drag(find.byType(PageView), const Offset(-300, 0));

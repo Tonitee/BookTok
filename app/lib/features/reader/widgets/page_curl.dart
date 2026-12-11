@@ -418,7 +418,8 @@ class CurlGeometry {
   }
 }
 
-@visibleForTesting
+/// Desenha a folha [turning] enrolando por cima de [base] (também usado pela
+/// capa macia ao abrir um livro, em book_open_route.dart).
 class CurlPainter extends CustomPainter {
   CurlPainter({
     required this.turning,

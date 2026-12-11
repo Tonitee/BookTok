@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/ui/goal_colors.dart';
 import '../library/domain/library_item.dart';
 import '../library/library_controller.dart';
 import '../library/ui/book_cover.dart';
@@ -9,8 +12,12 @@ import '../profile/domain/reading_stats.dart';
 import '../profile/profile_controller.dart';
 import '../reader/reader_launcher.dart';
 
-/// Tela de início: a semana com a meta diária de cada dia em cima e, mais
-/// abaixo, o carrossel do que foi lido na semana (mais recente primeiro).
+/// Fundo neutro do Início (sem tingir com a cor do tema).
+Color homeBackground(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark ? const Color(0xFF0E0E10) : const Color(0xFFF4F3F6);
+
+/// Tela de início: a semana com a ofensiva e as duas metas diárias (tempo e
+/// páginas) em cima e, embaixo, o carrossel do que foi lido na semana.
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key, this.onOpenLibrary});
 
@@ -20,22 +27,37 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final profile = context.watch<ProfileController?>();
+    final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Início')),
-      body: profile == null || profile.loading
-          ? const Center(child: CircularProgressIndicator())
-          // Sem rolagem: a semana em cima e o carrossel ocupa o que sobra até o menu.
-          : Padding(
-              padding: EdgeInsets.only(top: 8, bottom: MediaQuery.paddingOf(context).bottom + 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const WeekGoalCard(),
-                  const SizedBox(height: 20),
-                  Expanded(child: WeekReadsCarousel(onOpenLibrary: onOpenLibrary)),
-                ],
+      backgroundColor: homeBackground(context),
+      body: SafeArea(
+        bottom: false,
+        child: profile == null || profile.loading
+            ? const Center(child: CircularProgressIndicator())
+            // Sem rolagem: a semana em cima e o carrossel ocupa o que sobra até o menu.
+            : Padding(
+                padding: EdgeInsets.only(top: 20, bottom: MediaQuery.paddingOf(context).bottom + 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 22),
+                      child: Text(
+                        'Início',
+                        style: theme.textTheme.headlineLarge?.copyWith(
+                          fontFamily: 'NotoSerif',
+                          fontWeight: FontWeight.w700,
+                          fontSize: 34,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    const WeekGoalCard(),
+                    Expanded(child: WeekReadsCarousel(onOpenLibrary: onOpenLibrary)),
+                  ],
+                ),
               ),
-            ),
+      ),
     );
   }
 }
@@ -43,8 +65,9 @@ class HomeScreen extends StatelessWidget {
 const _weekdayLetters = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
 const _weekdayNames = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 
-/// Os 7 dias da semana (domingo a sábado), cada um com um anel do progresso
-/// da meta diária. Tocar num dia mostra o tempo lido nele.
+/// Os 7 dias da semana (domingo a sábado), cada um com dois anéis: o de fora
+/// é a meta de tempo e o de dentro a de páginas. Em cima, a ofensiva; embaixo,
+/// quanto já foi lido no dia escolhido (hoje, ou o dia tocado).
 class WeekGoalCard extends StatefulWidget {
   const WeekGoalCard({super.key});
 
@@ -66,73 +89,72 @@ class _WeekGoalCardState extends State<WeekGoalCard> {
     final todayIndex = dayOf(now).difference(start).inDays.clamp(0, 6);
     final selected = _selected ?? todayIndex;
     final days = [for (var d = 0; d < 7; d++) DateTime(start.year, start.month, start.day + d)];
-    final weekTotal = profile.stats.daysOfWeek(start).fold(Duration.zero, (a, b) => a + b);
     final streak = profile.streak;
+    final muted = scheme.onSurfaceVariant;
 
-    return Card(
+    return Column(
       key: const Key('week-goal-card'),
-      margin: const EdgeInsets.symmetric(horizontal: 16),
-      color: scheme.surfaceContainerHigh,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 22),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text('Esta semana', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+              ),
+              Tooltip(
+                message: 'Dias seguidos batendo a meta de tempo e de páginas',
+                child: Row(
+                  key: const Key('week-streak'),
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.local_fire_department, size: 18, color: streak > 0 ? Colors.deepOrange : muted),
+                    const SizedBox(width: 4),
+                    Text('$streak', style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700)),
+                    Text(
+                      streak == 1 ? ' dia de ofensiva' : ' dias de ofensiva',
+                      style: theme.textTheme.bodyMedium?.copyWith(color: muted),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var i = 0; i < 7; i++)
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Esta semana', style: theme.textTheme.titleMedium),
-                      Text(
-                        weekTotal > Duration.zero ? '${formatDuration(weekTotal)} de leitura' : 'Nenhuma leitura ainda',
-                        style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                      ),
-                    ],
+                  child: _DayRing(
+                    key: Key('week-day-$i'),
+                    letter: _weekdayLetters[i],
+                    day: days[i].day,
+                    timeProgress: profile.goalProgressOn(days[i]),
+                    pagesProgress: profile.pagesProgressOn(days[i]),
+                    showPages: profile.dailyGoalPages > 0,
+                    isToday: i == todayIndex,
+                    isFuture: i > todayIndex,
+                    selected: i == selected,
+                    onTap: i > todayIndex ? null : () => setState(() => _selected = i == todayIndex ? null : i),
                   ),
                 ),
-                if (streak > 0)
-                  Tooltip(
-                    message: 'Dias seguidos lendo',
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.whatshot, color: Colors.deepOrange, size: 20),
-                        Text('$streak', style: theme.textTheme.titleMedium),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                for (var i = 0; i < 7; i++)
-                  Expanded(
-                    child: _DayRing(
-                      key: Key('week-day-$i'),
-                      letter: _weekdayLetters[i],
-                      day: days[i].day,
-                      progress: profile.goalProgressOn(days[i]),
-                      isToday: i == todayIndex,
-                      isFuture: i > todayIndex,
-                      selected: i == selected,
-                      onTap: i > todayIndex ? null : () => setState(() => _selected = i),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            _DayDetail(
-              label: selected == todayIndex ? 'Hoje' : _weekdayNames[selected],
-              read: profile.stats.onDay(days[selected]),
-              goal: profile.dailyGoal,
-              isToday: selected == todayIndex,
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
+        const SizedBox(height: 14),
+        _DayGoals(
+          key: const Key('week-day-detail'),
+          label: selected == todayIndex ? null : _weekdayNames[selected],
+          read: profile.stats.onDay(days[selected]),
+          pages: profile.stats.pagesOnDay(days[selected]),
+          goal: profile.goal,
+        ),
+      ],
     );
   }
 }
@@ -142,7 +164,9 @@ class _DayRing extends StatelessWidget {
     super.key,
     required this.letter,
     required this.day,
-    required this.progress,
+    required this.timeProgress,
+    required this.pagesProgress,
+    required this.showPages,
     required this.isToday,
     required this.isFuture,
     required this.selected,
@@ -151,7 +175,9 @@ class _DayRing extends StatelessWidget {
 
   final String letter;
   final int day;
-  final double progress;
+  final double timeProgress;
+  final double pagesProgress;
+  final bool showPages;
   final bool isToday;
   final bool isFuture;
   final bool selected;
@@ -161,103 +187,180 @@ class _DayRing extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final met = progress >= 1;
-    final labelColor = isToday ? scheme.primary : (isFuture ? scheme.outline : scheme.onSurfaceVariant);
-
+    final size = isToday ? 52.0 : 44.0;
+    final strong = selected || isToday;
     return Semantics(
       button: onTap != null,
       selected: selected,
-      label: '$letter $day, ${(progress * 100).round()}% da meta',
+      label: '$letter $day, ${(timeProgress * 100).round()}% do tempo, ${(pagesProgress * 100).round()}% das páginas',
       excludeSemantics: true,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Column(
-            children: [
-              Text(
-                letter,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: labelColor,
-                  fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
-                ),
-              ),
-              const SizedBox(height: 6),
-              SizedBox.square(
-                dimension: 38,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    // Dia escolhido ganha um halo por fora do anel.
-                    if (selected)
-                      Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(color: scheme.primary.withValues(alpha: 0.35), width: 2),
+        child: Column(
+          children: [
+            SizedBox(
+              height: 52,
+              child: Center(
+                child: SizedBox.square(
+                  dimension: size,
+                  child: CustomPaint(
+                    painter: isFuture
+                        ? null
+                        : _RingsPainter(
+                            time: timeProgress,
+                            pages: showPages ? pagesProgress : null,
+                            timeColor: GoalColors.time(context),
+                            pagesColor: GoalColors.pages(context),
+                            track: scheme.onSurface.withValues(alpha: 0.10),
+                            stroke: isToday ? 4 : 3.2,
+                          ),
+                    child: Center(
+                      child: Text(
+                        '$day',
+                        style: TextStyle(
+                          fontFamily: 'NotoSerif',
+                          fontSize: isToday ? 17 : 14,
+                          fontWeight: isToday ? FontWeight.w700 : FontWeight.w400,
+                          color: isFuture ? scheme.outline : scheme.onSurface,
                         ),
-                      ),
-                    if (met)
-                      Container(
-                        width: 30,
-                        height: 30,
-                        decoration: BoxDecoration(shape: BoxShape.circle, color: scheme.primary),
-                      )
-                    else
-                      SizedBox.square(
-                        dimension: 30,
-                        child: CircularProgressIndicator(
-                          value: progress,
-                          strokeWidth: 3.5,
-                          strokeCap: StrokeCap.round,
-                          backgroundColor: isFuture
-                              ? scheme.surfaceContainerHighest.withValues(alpha: 0.5)
-                              : scheme.surfaceContainerHighest,
-                        ),
-                      ),
-                    Text(
-                      '$day',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: met ? scheme.onPrimary : (isFuture ? scheme.outline : scheme.onSurface),
-                        fontWeight: isToday || met ? FontWeight.w700 : FontWeight.w500,
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              letter,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: strong ? scheme.onSurface : scheme.onSurfaceVariant,
+                fontWeight: strong ? FontWeight.w700 : FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 4),
+            // Pontinho embaixo do dia escolhido (quando não é hoje).
+            AnimatedOpacity(
+              duration: const Duration(milliseconds: 150),
+              opacity: selected && !isToday ? 1 : 0,
+              child: Container(
+                width: 4,
+                height: 4,
+                decoration: BoxDecoration(shape: BoxShape.circle, color: scheme.onSurface),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _DayDetail extends StatelessWidget {
-  const _DayDetail({required this.label, required this.read, required this.goal, required this.isToday});
+/// Dois anéis concêntricos: tempo por fora, páginas por dentro.
+class _RingsPainter extends CustomPainter {
+  _RingsPainter({
+    required this.time,
+    required this.pages,
+    required this.timeColor,
+    required this.pagesColor,
+    required this.track,
+    required this.stroke,
+  });
 
-  final String label;
+  final double time;
+  final double? pages;
+  final Color timeColor;
+  final Color pagesColor;
+  final Color track;
+  final double stroke;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final outer = size.shortestSide / 2 - stroke / 2 - 0.5;
+    _ring(canvas, center, outer, time, timeColor);
+    if (pages case final p?) _ring(canvas, center, outer - stroke - 1.6, p, pagesColor);
+  }
+
+  void _ring(Canvas canvas, Offset center, double radius, double value, Color color) {
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round;
+    canvas.drawCircle(center, radius, paint..color = track);
+    if (value <= 0) return;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    if (value >= 1) {
+      canvas.drawCircle(center, radius, paint..color = color);
+    } else {
+      canvas.drawArc(rect, -math.pi / 2, 2 * math.pi * value, false, paint..color = color);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RingsPainter old) =>
+      old.time != time ||
+      old.pages != pages ||
+      old.timeColor != timeColor ||
+      old.pagesColor != pagesColor ||
+      old.track != track ||
+      old.stroke != stroke;
+}
+
+/// "● 24/30 min   ● 10/25 páginas" do dia escolhido.
+class _DayGoals extends StatelessWidget {
+  const _DayGoals({super.key, required this.label, required this.read, required this.pages, required this.goal});
+
+  /// Nome do dia, quando não é hoje.
+  final String? label;
   final Duration read;
-  final Duration goal;
-  final bool isToday;
+  final int pages;
+  final DailyGoal goal;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final String text;
-    if (goal <= Duration.zero) {
-      text = read > Duration.zero ? '$label: ${formatDuration(read)} lidos' : '$label: nenhuma leitura';
-    } else if (read >= goal) {
-      text = '$label: meta cumprida! ${formatDuration(read)} de ${formatDuration(goal)} 🎉';
-    } else if (isToday) {
-      final left = goal - read + const Duration(seconds: 59);
-      text = '$label: ${formatDuration(read)} de ${formatDuration(goal)} · faltam ${formatDuration(left)}';
-    } else {
-      text = '$label: ${formatDuration(read)} de ${formatDuration(goal)}';
-    }
-    return Text(text, key: const Key('week-day-detail'), style: theme.textTheme.bodyMedium);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final big = TextStyle(fontFamily: 'NotoSerif', fontSize: 24, color: theme.colorScheme.onSurface);
+    final small = theme.textTheme.bodyLarge?.copyWith(color: muted);
+
+    Widget part(Color color, String value, String rest) => Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Container(width: 9, height: 9, decoration: BoxDecoration(shape: BoxShape.circle, color: color)),
+        const SizedBox(width: 6),
+        Text.rich(TextSpan(children: [TextSpan(text: value, style: big), TextSpan(text: rest, style: small)])),
+      ],
+    );
+
+    final minutes = read.inMinutes;
+    return Column(
+      children: [
+        if (label != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 2),
+            child: Text(label!, style: theme.textTheme.labelMedium?.copyWith(color: muted)),
+          ),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 28,
+          runSpacing: 4,
+          children: [
+            part(
+              GoalColors.time(context),
+              '$minutes',
+              goal.time > Duration.zero ? '/${goal.time.inMinutes} min' : ' min',
+            ),
+            part(
+              GoalColors.pages(context),
+              '$pages',
+              goal.pages > 0 ? '/${goal.pages} páginas' : (pages == 1 ? ' página' : ' páginas'),
+            ),
+          ],
+        ),
+      ],
+    );
   }
 }
 
@@ -284,14 +387,10 @@ class WeekReadsCarousel extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Text('Lidos nesta semana', style: theme.textTheme.titleMedium),
-        ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 24),
         if (reads.isEmpty)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
+            padding: const EdgeInsets.symmetric(horizontal: 22),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -336,6 +435,9 @@ class _CoverFlow extends StatefulWidget {
 
 class _CoverFlowState extends State<_CoverFlow> {
   final _controller = PageController(viewportFraction: 0.5);
+
+  /// Área das capas, para achar na tela onde está a capa tocada.
+  final _flowKey = GlobalKey();
   int _current = 0;
 
   @override
@@ -371,7 +473,7 @@ class _CoverFlowState extends State<_CoverFlow> {
     return LayoutBuilder(
       builder: (context, outer) {
         // Capas + pontinhos + texto ficam juntos, centralizados na altura que sobra.
-        final flowHeight = (outer.maxWidth * 0.75 + 28).clamp(0.0, (outer.maxHeight - 96).clamp(0.0, double.infinity));
+        final flowHeight = (outer.maxWidth * 0.62 + 28).clamp(0.0, (outer.maxHeight - 96).clamp(0.0, double.infinity));
         return Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -381,10 +483,12 @@ class _CoverFlowState extends State<_CoverFlow> {
                 builder: (context, constraints) {
                   final width = constraints.maxWidth;
                   // A capa cresce até caber na altura que sobrou na tela.
-                  final coverH = (width * 0.5 * 1.5).clamp(0.0, constraints.maxHeight - 28);
+                  final coverH = (width * 0.4 * 1.5).clamp(0.0, constraints.maxHeight - 28);
                   final coverW = coverH / 1.5;
-                  final baseLeft = (width - coverW) / 2 - coverW * 0.12;
+                  // A capa atual fica no centro; as próximas se empilham à direita.
+                  final baseLeft = (width - coverW) / 2;
                   return SizedBox(
+                    key: _flowKey,
                     height: constraints.maxHeight,
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
@@ -438,7 +542,7 @@ class _CoverFlowState extends State<_CoverFlow> {
                       height: 8,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: i == _current ? scheme.onSurface : scheme.onSurface.withValues(alpha: 0.3),
+                        color: i == _current ? scheme.onSurface : scheme.onSurface.withValues(alpha: 0.28),
                       ),
                     ),
                 ],
@@ -455,18 +559,14 @@ class _CoverFlowState extends State<_CoverFlow> {
                     maxLines: 2,
                     textAlign: TextAlign.center,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleMedium,
+                    style: theme.textTheme.titleLarge?.copyWith(fontFamily: 'NotoSerif', fontWeight: FontWeight.w700),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 4),
                   Text(
-                    '${formatDuration(current.read.time)} esta semana · ${_when(current.read.lastRead)}',
+                    '${((current.item.progress?.fraction ?? 0) * 100).round()}%',
                     key: const Key('week-reads-detail'),
-                    style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                    style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
                   ),
-                  if (current.item.progress?.fraction case final p? when p > 0) ...[
-                    const SizedBox(height: 10),
-                    SizedBox(width: 140, height: 5, child: FloatingProgressBar(value: p)),
-                  ],
                 ],
               ),
             ),
@@ -484,7 +584,7 @@ class _CoverFlowState extends State<_CoverFlow> {
     }
     final near = d.clamp(0.0, 1.0);
     // A borda de fora (direita) fica à mostra; a de dentro some atrás da capa da frente.
-    final right = baseLeft + coverW * (1 + 0.42 * near + 0.28 * (d - near));
+    final right = baseLeft + coverW * (1 + 0.62 * near + 0.5 * (d - near));
     final left = right - coverW;
     final scale = (1 - 0.07 * d).clamp(0.75, 1.0);
     final opacity = (3.5 - d).clamp(0.0, 1.0);
@@ -525,20 +625,14 @@ class _CoverFlowState extends State<_CoverFlow> {
       if (!rect.contains(pos)) continue;
       if (i == _current) {
         final item = widget.reads[i].item;
-        open ? openReader(context, item) : showItemDetails(context, item);
+        final box = _flowKey.currentContext?.findRenderObject() as RenderBox?;
+        final cover = Rect.fromLTWH(baseLeft, 8, coverW, coverH);
+        final from = box == null ? null : box.localToGlobal(cover.topLeft) & cover.size;
+        open ? openReader(context, item, from: from) : showItemDetails(context, item);
       } else {
         _controller.animateToPage(i, duration: const Duration(milliseconds: 350), curve: Curves.easeOutCubic);
       }
       return;
     }
-  }
-
-  String _when(DateTime lastRead) {
-    final diff = dayOf(widget.now).difference(dayOf(lastRead)).inDays;
-    return switch (diff) {
-      0 => 'lido hoje',
-      1 => 'lido ontem',
-      _ => 'lido ${_weekdayNames[lastRead.weekday % 7].toLowerCase()}',
-    };
   }
 }

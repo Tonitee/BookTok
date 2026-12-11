@@ -73,6 +73,14 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  # Serifa dos títulos do Início (Noto Serif, licença SIL OFL 1.1: assets/fonts/OFL.txt).
+  fonts:
+    - family: NotoSerif
+      fonts:
+        - asset: assets/fonts/NotoSerif-Regular.ttf
+        - asset: assets/fonts/NotoSerif-Bold.ttf
+          weight: 700
+
   # To add assets to your application, add an assets section, like this:
   # assets:
   #   - images/a_dot_burr.jpeg

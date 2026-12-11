@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../../library/domain/library_item.dart';
 import '../../library/domain/reading_progress.dart';
 import '../../library/library_controller.dart';
+import '../../profile/ui/reading_time_tracker.dart';
 import '../widgets/page_curl.dart';
 import '../widgets/reader_overlay.dart';
 import '../widgets/zoomable_page.dart';
@@ -91,6 +92,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
       _page = page;
       _zoomed = false;
     });
+    ReaderPageNotification(page).dispatch(context);
     _saveDebounce?.cancel();
     _saveDebounce = Timer(const Duration(milliseconds: 800), _saveProgress);
   }
