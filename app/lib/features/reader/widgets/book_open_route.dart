@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -50,8 +51,30 @@ class BookOpenRoute<T> extends PageRoute<T> {
     if (status == AnimationStatus.dismissed) CoverAnchors.land(itemId!);
   }
 
+  /// Garante que o livro fechado some de vez.
+  ///
+  /// Se a animação de fechar parar antes do fim (no Android isso aconteceu:
+  /// a rota ficava viva com o livro em 0%), a capa ficava desenhada reta por
+  /// cima do carrossel, seguindo a capa de verdade (que continuava escondida).
+  /// Passado o tempo de fechar com folga, leva a animação ao fim à força, o
+  /// que tira a rota da tela e devolve a capa original.
+  Timer? _closeWatchdog;
+
+  @override
+  bool didPop(T? result) {
+    final popped = super.didPop(result);
+    _closeWatchdog?.cancel();
+    _closeWatchdog = Timer(reverseTransitionDuration + const Duration(milliseconds: 400), () {
+      final c = controller;
+      if (c == null || c.isDismissed || isActive) return;
+      c.value = c.lowerBound;
+    });
+    return popped;
+  }
+
   @override
   void dispose() {
+    _closeWatchdog?.cancel();
     if (itemId != null) CoverAnchors.land(itemId!);
     _snapshot.dispose();
     super.dispose();
@@ -98,6 +121,8 @@ class BookOpenRoute<T> extends PageRoute<T> {
           builder: (context, page) {
             final t = animation.value;
             if (t >= 1) return page!;
+            // Já fechado (saiu da pilha e chegou ao começo): não desenha mais nada.
+            if (!isActive && t <= 0) return const SizedBox.shrink();
             // Procura a capa a cada quadro: ela pode ter mudado de lugar.
             final tracked = _tracker?.current();
             final origin = _localOrigin(context, screen, tracked ?? (_tracker == null ? from : null));
