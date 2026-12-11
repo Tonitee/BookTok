@@ -14,8 +14,8 @@ class ReaderOverlayStyle {
 }
 
 /// Leitor em tela cheia: o conteúdo ocupa a tela toda e os controles flutuam
-/// por cima dele. No topo fica só voltar + título; os atalhos ficam numa
-/// "ilha" arredondada embaixo. [visible] mostra/esconde os controles.
+/// por cima dele, todos embaixo: o botão redondo de voltar e, ao lado, a
+/// "ilha" arredondada com a página e os atalhos. [visible] mostra/esconde os controles.
 class ReaderOverlay extends StatefulWidget {
   const ReaderOverlay({
     super.key,
@@ -78,28 +78,15 @@ class _ReaderOverlayState extends State<ReaderOverlay> {
     final hasIsland = widget.progress != null || widget.actions.isNotEmpty;
     return Scaffold(
       backgroundColor: widget.backgroundColor,
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          widget.child,
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: _Slide(
-              visible: widget.visible,
-              hiddenOffset: const Offset(0, -1.5),
-              duration: _duration,
-              child: SafeArea(
-                bottom: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                  child: _TopBar(title: widget.title, style: style),
-                ),
-              ),
-            ),
-          ),
-          if (hasIsland)
+      // O título não aparece mais na tela; fica para leitores de tela.
+      body: Semantics(
+        label: widget.title,
+        container: true,
+        explicitChildNodes: true,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            widget.child,
             Positioned(
               left: 0,
               right: 0,
@@ -115,14 +102,25 @@ class _ReaderOverlayState extends State<ReaderOverlay> {
                     child: Center(
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 560),
-                        child: _Island(style: style, progress: widget.progress, actions: widget.actions),
+                        child: Row(
+                          children: [
+                            _BackButton(style: style),
+                            if (hasIsland) ...[
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: _Island(style: style, progress: widget.progress, actions: widget.actions),
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
             ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -190,42 +188,25 @@ class _Frosted extends StatelessWidget {
   }
 }
 
-class _TopBar extends StatelessWidget {
-  const _TopBar({required this.title, required this.style});
+class _BackButton extends StatelessWidget {
+  const _BackButton({required this.style});
 
-  final String title;
   final ReaderOverlayStyle style;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        _Frosted(
-          style: style,
-          circle: true,
-          child: IconButton(
-            tooltip: 'Voltar',
-            color: style.foreground,
-            icon: const BackButtonIcon(),
-            onPressed: () => Navigator.maybePop(context),
-          ),
+    return _Frosted(
+      style: style,
+      circle: true,
+      child: SizedBox.square(
+        dimension: 52,
+        child: IconButton(
+          tooltip: 'Voltar',
+          color: style.foreground,
+          icon: const BackButtonIcon(),
+          onPressed: () => Navigator.maybePop(context),
         ),
-        const SizedBox(width: 8),
-        Flexible(
-          child: _Frosted(
-            style: style,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(color: style.foreground),
-              ),
-            ),
-          ),
-        ),
-      ],
+      ),
     );
   }
 }

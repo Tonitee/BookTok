@@ -24,12 +24,18 @@ void main() {
 
     final screen = tester.view.physicalSize / tester.view.devicePixelRatio;
     expect(tester.getSize(find.byKey(const Key('livro'))), screen);
-    expect(find.text('Dom Casmurro'), findsOneWidget);
+    // Tudo embaixo: voltar, página e atalhos na mesma linha; nada no topo.
+    expect(find.text('Dom Casmurro'), findsNothing);
+    expect(tester.getCenter(find.byTooltip('Voltar')).dy, greaterThan(screen.height / 2));
     expect(find.text('3/10'), findsOneWidget);
     expect(find.byType(BackdropFilter), findsWidgets);
     // Página e atalho na mesma linha.
     expect(
       tester.getCenter(find.text('3/10')).dy,
+      moreOrLessEquals(tester.getCenter(find.byTooltip('Sumário')).dy, epsilon: 1),
+    );
+    expect(
+      tester.getCenter(find.byTooltip('Voltar')).dy,
       moreOrLessEquals(tester.getCenter(find.byTooltip('Sumário')).dy, epsilon: 1),
     );
 
