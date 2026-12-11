@@ -8,7 +8,6 @@ import '../library/ui/item_details_sheet.dart';
 import '../profile/domain/reading_stats.dart';
 import '../profile/profile_controller.dart';
 import '../reader/reader_launcher.dart';
-import '../settings/settings_screen.dart';
 
 /// Tela de início: a semana com a meta diária de cada dia em cima e, mais
 /// abaixo, o carrossel do que foi lido na semana (mais recente primeiro).
@@ -22,17 +21,7 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final profile = context.watch<ProfileController?>();
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Início'),
-        actions: [
-          IconButton(
-            tooltip: 'Configurações',
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: () =>
-                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
-          ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('Início')),
       body: profile == null || profile.loading
           ? const Center(child: CircularProgressIndicator())
           // Sem rolagem: a semana em cima e o carrossel ocupa o que sobra até o menu.
