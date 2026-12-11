@@ -25,7 +25,7 @@ class ProfileScreen extends StatelessWidget {
           ? const Center(child: CircularProgressIndicator())
           : ListView(
               // Em telas largas (tablet/desktop) mantém a largura de celular.
-              padding: EdgeInsets.fromLTRB(sidePadding, 0, sidePadding, 32),
+              padding: EdgeInsets.fromLTRB(sidePadding, 0, sidePadding, 32 + MediaQuery.paddingOf(context).bottom),
               children: const [
                 _Summary(),
                 _SectionTitle('Leituras'),
