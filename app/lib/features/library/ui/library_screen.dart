@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import '../../profile/profile_controller.dart';
 import '../../profile/ui/daily_goal_card.dart';
 import '../../reader/reader_launcher.dart';
-import '../../settings/settings_screen.dart';
 import '../domain/library_item.dart';
 import '../library_controller.dart';
 import 'item_details_sheet.dart';
@@ -36,13 +35,6 @@ class LibraryScreen extends StatelessWidget {
               PopupMenuItem(value: LibrarySort.lastRead, child: Text('Lidos recentemente')),
               PopupMenuItem(value: LibrarySort.title, child: Text('Título (A-Z)')),
             ],
-          ),
-          IconButton(
-            tooltip: 'Configurações',
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
-            ),
           ),
         ],
         bottom: PreferredSize(
@@ -98,7 +90,13 @@ class LibraryScreen extends StatelessWidget {
       body: Column(
         children: [
           if (hasProfile) DailyGoalCard(onTap: onOpenProfile),
-          Expanded(child: _body(context, controller, items)),
+          Expanded(
+            child: _SwipeBetweenFilters(
+              filter: controller.filter,
+              onChanged: controller.setFilter,
+              child: _body(context, controller, items),
+            ),
+          ),
         ],
       ),
     );
@@ -140,6 +138,77 @@ class LibraryScreen extends StatelessWidget {
       if (summary.failed.isNotEmpty) 'falha em: ${summary.failed.join(', ')}',
     ];
     messenger.showSnackBar(SnackBar(content: Text(parts.join(' · '))));
+  }
+}
+
+/// Arrastar para o lado troca o filtro: Todos ⇄ Livros ⇄ Quadrinhos, com a
+/// grade deslizando na direção do gesto.
+class _SwipeBetweenFilters extends StatefulWidget {
+  const _SwipeBetweenFilters({required this.filter, required this.onChanged, required this.child});
+
+  final LibraryFilter filter;
+  final ValueChanged<LibraryFilter> onChanged;
+  final Widget child;
+
+  @override
+  State<_SwipeBetweenFilters> createState() => _SwipeBetweenFiltersState();
+}
+
+class _SwipeBetweenFiltersState extends State<_SwipeBetweenFilters> {
+  static const _minVelocity = 250.0;
+  static const _minDistance = 48.0;
+
+  double _dragged = 0;
+
+  /// 1 quando o filtro avançou (conteúdo entra pela direita), -1 quando voltou.
+  int _direction = 1;
+
+  @override
+  void didUpdateWidget(_SwipeBetweenFilters old) {
+    super.didUpdateWidget(old);
+    if (old.filter != widget.filter) {
+      _direction = widget.filter.index > old.filter.index ? 1 : -1;
+    }
+  }
+
+  void _onEnd(DragEndDetails details) {
+    final velocity = details.primaryVelocity ?? 0;
+    final forward = velocity < -_minVelocity || (velocity.abs() < _minVelocity && _dragged < -_minDistance);
+    final back = velocity > _minVelocity || (velocity.abs() < _minVelocity && _dragged > _minDistance);
+    _dragged = 0;
+    const filters = LibraryFilter.values;
+    final i = widget.filter.index;
+    if (forward && i < filters.length - 1) widget.onChanged(filters[i + 1]);
+    if (back && i > 0) widget.onChanged(filters[i - 1]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final current = ValueKey(widget.filter);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onHorizontalDragStart: (_) => _dragged = 0,
+      onHorizontalDragUpdate: (d) => _dragged += d.primaryDelta ?? 0,
+      onHorizontalDragEnd: _onEnd,
+      child: ClipRect(
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 260),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: (child, animation) {
+            // A grade nova entra pelo lado do gesto; a antiga sai pelo outro.
+            final incoming = child.key == current;
+            final from = Offset((incoming ? 1.0 : -1.0) * _direction, 0);
+            return SlideTransition(
+              position: Tween(begin: from, end: Offset.zero).animate(animation),
+              child: child,
+            );
+          },
+          layoutBuilder: (current, previous) => Stack(children: [...previous, ?current]),
+          child: KeyedSubtree(key: current, child: widget.child),
+        ),
+      ),
+    );
   }
 }
 

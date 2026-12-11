@@ -4,14 +4,15 @@ import 'package:provider/provider.dart';
 import '../../core/app_settings.dart';
 import '../../core/backend_client.dart';
 
-class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key});
+/// Configurações do app (servidor e leitura), mostradas no fim do perfil.
+class SettingsSection extends StatefulWidget {
+  const SettingsSection({super.key});
 
   @override
-  State<SettingsScreen> createState() => _SettingsScreenState();
+  State<SettingsSection> createState() => _SettingsSectionState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
+class _SettingsSectionState extends State<SettingsSection> {
   late final TextEditingController _url;
   String? _testResult;
   bool _testing = false;
@@ -54,16 +55,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<AppSettings>();
-    return Scaffold(
-      appBar: AppBar(title: const Text('Configurações')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Text('Servidor', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          const Text('Usado para o catálogo, a conversão de PDF para EPUB e para abrir arquivos CBR.'),
-          const SizedBox(height: 12),
-          TextField(
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SwitchListTile(
+          secondary: const Icon(Icons.swap_horiz),
+          title: const Text('Quadrinhos da direita para a esquerda'),
+          subtitle: const Text('Para mangás'),
+          value: settings.comicRightToLeft,
+          onChanged: settings.setComicRightToLeft,
+        ),
+        const ListTile(
+          leading: Icon(Icons.dns_outlined),
+          title: Text('Servidor'),
+          subtitle: Text('Usado para o catálogo, a conversão de PDF para EPUB e para abrir arquivos CBR.'),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+          child: TextField(
             controller: _url,
             keyboardType: TextInputType.url,
             decoration: InputDecoration(
@@ -73,26 +83,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             onSubmitted: (_) => _save(),
           ),
-          const SizedBox(height: 12),
-          Row(
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: Row(
             children: [
-              FilledButton(onPressed: _testing ? null : _test, child: const Text('Salvar e testar')),
+              FilledButton.tonal(onPressed: _testing ? null : _test, child: const Text('Salvar e testar')),
               const SizedBox(width: 12),
               if (_testing) const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2)),
-              if (_testResult != null) Expanded(child: Text(_testResult!)),
+              if (_testResult != null) Expanded(child: Text(_testResult!, style: theme.textTheme.bodySmall)),
             ],
           ),
-          const Divider(height: 40),
-          Text('Leitura', style: Theme.of(context).textTheme.titleMedium),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Quadrinhos da direita para a esquerda'),
-            subtitle: const Text('Para mangás'),
-            value: settings.comicRightToLeft,
-            onChanged: settings.setComicRightToLeft,
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

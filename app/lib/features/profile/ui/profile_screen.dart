@@ -4,13 +4,14 @@ import 'package:provider/provider.dart';
 import '../../library/domain/book_format.dart';
 import '../domain/achievements.dart';
 import '../domain/reading_stats.dart';
+import '../../settings/settings_section.dart';
 import '../profile_controller.dart';
 import 'period_format.dart';
 
 enum StatsPeriod { day, month, year }
 
-/// Perfil: resumo, leituras por dia/mês/ano, meta diária, conquistas e
-/// lembretes.
+/// Perfil: resumo, leituras por dia/mês/ano, meta diária, conquistas,
+/// lembretes e, no fim, as configurações do app.
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
@@ -35,6 +36,8 @@ class ProfileScreen extends StatelessWidget {
                 _AchievementsSection(),
                 _SectionTitle('Lembretes'),
                 _RemindersSection(),
+                _SectionTitle('Configurações'),
+                SettingsSection(),
               ],
             ),
     );
