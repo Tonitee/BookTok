@@ -5,13 +5,19 @@ import 'package:flutter/rendering.dart';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/ui/cover_anchor.dart';
 import 'page_curl.dart';
 
 /// Abre o leitor como um livro: a capa sai de onde estava ([from], em
 /// coordenadas globais), cresce até ocupar a tela e se abre girando pela
 /// lombada, revelando a página por baixo. Ao fechar, faz o caminho inverso.
+///
+/// Com [itemId], a capa é procurada na tela a cada quadro ([CoverAnchor]): ela
+/// sai e volta exatamente para onde a capa do item está agora, e a capa de
+/// origem fica escondida enquanto o livro está aberto.
 class BookOpenRoute<T> extends PageRoute<T> {
-  BookOpenRoute({required this.builder, required this.cover, this.from, super.settings});
+  BookOpenRoute({required this.builder, required this.cover, this.from, this.itemId, super.settings})
+      : _tracker = itemId == null ? null : CoverTracker(itemId, from: from);
 
   final WidgetBuilder builder;
 
@@ -21,12 +27,32 @@ class BookOpenRoute<T> extends PageRoute<T> {
   /// Onde a capa estava na tela. Sem ele, a capa nasce pequena no centro.
   final Rect? from;
 
+  /// O item do livro, para achar a capa dele na tela.
+  final String? itemId;
+
+  final CoverTracker? _tracker;
+
   /// Foto da capa em tela cheia, tirada quando ela começa a abrir e reusada
   /// para fechar.
   final _snapshot = CoverSnapshot();
 
   @override
+  TickerFuture didPush() {
+    final id = itemId;
+    if (id != null) {
+      CoverAnchors.takeOff(id);
+      animation!.addStatusListener(_landWhenClosed);
+    }
+    return super.didPush();
+  }
+
+  void _landWhenClosed(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed) CoverAnchors.land(itemId!);
+  }
+
+  @override
   void dispose() {
+    if (itemId != null) CoverAnchors.land(itemId!);
     _snapshot.dispose();
     super.dispose();
   }
@@ -66,16 +92,20 @@ class BookOpenRoute<T> extends PageRoute<T> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final screen = Offset.zero & constraints.biggest;
-        final origin = _localOrigin(context, screen);
         return AnimatedBuilder(
           animation: animation,
           child: child,
           builder: (context, page) {
             final t = animation.value;
             if (t >= 1) return page!;
+            // Procura a capa a cada quadro: ela pode ter mudado de lugar.
+            final tracked = _tracker?.current();
+            final origin = _localOrigin(context, screen, tracked ?? (_tracker == null ? from : null));
             return BookOpenTransition(
               progress: t,
               from: origin,
+              // Sem a capa à mostra (rolou para fora, foi removida), o livro some encolhendo.
+              fade: _tracker != null && tracked == null,
               to: screen,
               cover: cover,
               page: page!,
@@ -88,9 +118,8 @@ class BookOpenRoute<T> extends PageRoute<T> {
   }
 
   /// [from] convertido para as coordenadas da rota (normalmente iguais às globais).
-  Rect _localOrigin(BuildContext context, Rect screen) {
+  Rect _localOrigin(BuildContext context, Rect screen, Rect? global) {
     final box = context.findRenderObject() as RenderBox?;
-    final global = from;
     if (global == null || box == null || !box.hasSize) {
       final w = screen.width * 0.4;
       return Rect.fromCenter(center: screen.center, width: w, height: w * 1.5);
@@ -124,6 +153,7 @@ class BookOpenTransition extends StatefulWidget {
     required this.cover,
     required this.page,
     required this.snapshot,
+    this.fade = false,
   });
 
   final double progress;
@@ -132,6 +162,9 @@ class BookOpenTransition extends StatefulWidget {
   final Widget cover;
   final Widget page;
   final CoverSnapshot snapshot;
+
+  /// Some aos poucos enquanto encolhe (não há para onde voltar).
+  final bool fade;
 
   /// A capa cresce até a tela...
   static const grow = Interval(0, 0.5, curve: Curves.easeOutCubic);
@@ -171,7 +204,7 @@ class _BookOpenTransitionState extends State<BookOpenTransition> {
     final lift = math.sin(grow * math.pi).clamp(0.0, 1.0);
     final image = open > 0 ? _image() : null;
 
-    return Stack(
+    final book = Stack(
       children: [
         // O fundo escurece de leve enquanto o livro vem para a frente.
         Positioned.fill(
@@ -226,6 +259,7 @@ class _BookOpenTransitionState extends State<BookOpenTransition> {
         ),
       ],
     );
+    return widget.fade ? Opacity(opacity: grow.clamp(0.0, 1.0), child: book) : book;
   }
 
   CurlPainter _curlPainter(ui.Image image, Size size, double open) {

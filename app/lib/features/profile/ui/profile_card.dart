@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/ui/cover_anchor.dart';
 import '../../../core/ui/glass.dart';
 import '../../../core/ui/goal_colors.dart';
 import '../../../core/ui/goal_rings.dart';
@@ -386,7 +387,7 @@ class _LastRead extends StatelessWidget {
               key: coverKey,
               width: 38,
               height: 57,
-              child: BookCover(item: item, cover: library.coverFor(item)),
+              child: CoverAnchor(itemId: item.id, child: BookCover(item: item, cover: library.coverFor(item))),
             ),
             const SizedBox(width: 12),
             Expanded(

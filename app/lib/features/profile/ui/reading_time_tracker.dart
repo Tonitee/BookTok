@@ -68,8 +68,28 @@ class _ReadingTimeTrackerState extends State<ReadingTimeTracker> {
     _timer = Timer.periodic(const Duration(seconds: 15), (_) => _tick());
   }
 
+  Animation<double>? _routeAnimation;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final animation = ModalRoute.of(context)?.animation;
+    if (animation == _routeAnimation) return;
+    _routeAnimation?.removeStatusListener(_onRouteStatus);
+    _routeAnimation = animation?..addStatusListener(_onRouteStatus);
+  }
+
+  /// O leitor começou a fechar: entrega a sessão já, para o Início reordenar
+  /// as capas antes de a capa do livro voltar para o lugar dela.
+  void _onRouteStatus(AnimationStatus status) {
+    if (status != AnimationStatus.reverse) return;
+    _flush(_activeEnd());
+    _segmentStart = null;
+  }
+
   @override
   void dispose() {
+    _routeAnimation?.removeStatusListener(_onRouteStatus);
     _flush(_activeEnd());
     _timer?.cancel();
     HardwareKeyboard.instance.removeHandler(_onKey);

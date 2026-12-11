@@ -38,7 +38,12 @@ class _HomeShellState extends State<HomeShell> {
     // e as telas recebem a altura do menu em MediaQuery.padding.bottom.
     return Scaffold(
       extendBody: true,
-      body: IndexedStack(index: _index, children: pages),
+      // TickerMode: as abas escondidas param as animações e não contam como
+      // "à mostra" (a capa do livro só volta para uma aba visível).
+      body: IndexedStack(
+        index: _index,
+        children: [for (var i = 0; i < pages.length; i++) TickerMode(enabled: i == _index, child: pages[i])],
+      ),
       bottomNavigationBar: FloatingNavBar(
         items: _items,
         selectedIndex: _index,

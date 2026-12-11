@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/ui/cover_anchor.dart';
 import '../../../core/ui/glass.dart';
 
 import '../domain/book_format.dart';
@@ -50,7 +51,7 @@ class _LibraryItemCardState extends State<LibraryItemCard> {
               child: AspectRatio(
                 key: _coverKey,
                 aspectRatio: 2 / 3,
-                child: BookCover(item: item, cover: widget.cover),
+                child: CoverAnchor(itemId: item.id, child: BookCover(item: item, cover: widget.cover)),
               ),
             ),
           ),

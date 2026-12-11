@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/ui/cover_anchor.dart';
 import '../../core/ui/goal_colors.dart';
 import '../../core/ui/goal_rings.dart';
 import '../library/domain/library_item.dart';
@@ -550,6 +551,7 @@ class _CoverFlowState extends State<_CoverFlow> {
   Widget _positioned(double d, _WeekRead r, double baseLeft, double coverW, double coverH) {
     final l = _layout(d, baseLeft, coverW);
     return Positioned(
+      key: ValueKey(r.item.id),
       left: l.left,
       top: 8 + coverH * (1 - l.scale) / 2,
       width: coverW,
@@ -562,7 +564,10 @@ class _CoverFlowState extends State<_CoverFlow> {
             ..setEntry(3, 2, 0.0012)
             ..rotateY(l.angle)
             ..scaleByDouble(l.scale, l.scale, 1, 1),
-          child: BookCover(item: r.item, cover: widget.library.coverFor(r.item)),
+          child: CoverAnchor(
+            itemId: r.item.id,
+            child: BookCover(item: r.item, cover: widget.library.coverFor(r.item)),
+          ),
         ),
       ),
     );
