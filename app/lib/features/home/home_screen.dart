@@ -321,8 +321,8 @@ class WeekReadsCarousel extends StatelessWidget {
 
 typedef _WeekRead = ({LibraryItem item, ItemReadingTime read});
 
-/// Carrossel de capas: a atual grande no centro e as próximas encolhendo em
-/// perspectiva atrás dela, com pontinhos e o título da atual embaixo.
+/// Carrossel de capas: a atual grande no centro e as outras encolhendo em
+/// perspectiva atrás dela, dos dois lados, com pontinhos e o título da atual embaixo.
 class _CoverFlow extends StatefulWidget {
   const _CoverFlow({super.key, required this.reads, required this.library, required this.now});
 
@@ -381,9 +381,9 @@ class _CoverFlowState extends State<_CoverFlow> {
                 builder: (context, constraints) {
                   final width = constraints.maxWidth;
                   // A capa cresce até caber na altura que sobrou na tela.
-                  final coverH = (width * 0.5 * 1.5).clamp(0.0, constraints.maxHeight - 28);
+                  final coverH = (width * 0.42 * 1.5).clamp(0.0, constraints.maxHeight - 28);
                   final coverW = coverH / 1.5;
-                  final baseLeft = (width - coverW) / 2 - coverW * 0.12;
+                  final baseLeft = (width - coverW) / 2;
                   return SizedBox(
                     height: constraints.maxHeight,
                     child: GestureDetector(
@@ -399,7 +399,7 @@ class _CoverFlowState extends State<_CoverFlow> {
                               final page = _page;
                               // Desenha das mais distantes para a mais próxima, que fica por cima.
                               final order = [for (var i = 0; i < reads.length; i++) i]
-                                ..removeWhere((i) => (i - page) < -1 || (i - page) > 3.5)
+                                ..removeWhere((i) => (i - page).abs() > 3.5)
                                 ..sort((a, b) => (b - page).abs().compareTo((a - page).abs()));
                               return Stack(
                                 clipBehavior: Clip.none,
@@ -476,19 +476,27 @@ class _CoverFlowState extends State<_CoverFlow> {
     );
   }
 
-  /// Posição de uma capa a [d] páginas da atual (negativo = já passou).
-  ({double left, double scale, double angle, double opacity}) _layout(double d, double baseLeft, double coverW) {
-    if (d <= 0) {
-      // Sai pela esquerda, sumindo.
-      return (left: baseLeft + d * coverW * 1.1, scale: 1, angle: 0, opacity: (1 + d).clamp(0.0, 1.0));
-    }
-    final near = d.clamp(0.0, 1.0);
-    // A borda de fora (direita) fica à mostra; a de dentro some atrás da capa da frente.
-    final right = baseLeft + coverW * (1 + 0.42 * near + 0.28 * (d - near));
-    final left = right - coverW;
-    final scale = (1 - 0.07 * d).clamp(0.75, 1.0);
-    final opacity = (3.5 - d).clamp(0.0, 1.0);
-    return (left: left, scale: scale, angle: 0.75 * near, opacity: opacity);
+  /// Posição de uma capa a [d] páginas da atual: a atual no centro, as
+  /// próximas à direita e as anteriores à esquerda, espelhadas. A borda de fora
+  /// fica à mostra e a de dentro some atrás da capa da frente.
+  ({double left, double scale, double angle, double opacity, bool rightSide}) _layout(
+    double d,
+    double baseLeft,
+    double coverW,
+  ) {
+    final dist = d.abs();
+    final near = dist.clamp(0.0, 1.0);
+    final shift = coverW * (0.5 * near + 0.3 * (dist - near));
+    final scale = (1 - 0.07 * dist).clamp(0.75, 1.0);
+    final opacity = (3.5 - dist).clamp(0.0, 1.0);
+    final rightSide = d > 0;
+    return (
+      left: rightSide ? baseLeft + shift : baseLeft - shift,
+      scale: scale,
+      angle: (rightSide ? 0.75 : -0.75) * near,
+      opacity: opacity,
+      rightSide: rightSide,
+    );
   }
 
   Widget _positioned(double d, _WeekRead r, double baseLeft, double coverW, double coverH) {
@@ -501,7 +509,7 @@ class _CoverFlowState extends State<_CoverFlow> {
       child: Opacity(
         opacity: l.opacity,
         child: Transform(
-          alignment: Alignment.centerRight,
+          alignment: l.rightSide ? Alignment.centerRight : Alignment.centerLeft,
           transform: Matrix4.identity()
             ..setEntry(3, 2, 0.0012)
             ..rotateY(l.angle)
@@ -512,7 +520,7 @@ class _CoverFlowState extends State<_CoverFlow> {
     );
   }
 
-  /// Toque na capa atual abre o leitor; numa das próximas, traz ela para o centro.
+  /// Toque na capa atual abre o leitor; numa das outras, traz ela para o centro.
   void _tap(Offset pos, double baseLeft, double coverW, double coverH, {required bool open}) {
     final page = _page;
     final candidates = [for (var i = 0; i < widget.reads.length; i++) i]
@@ -520,8 +528,8 @@ class _CoverFlowState extends State<_CoverFlow> {
     for (final i in candidates) {
       final l = _layout(i - page, baseLeft, coverW);
       if (l.opacity <= 0) continue;
-      final w = coverW * l.scale * (i - page > 0 ? 0.6 : 1);
-      final rect = Rect.fromLTWH(l.left + coverW - w, 8, w, coverH);
+      final w = coverW * l.scale * (i == _current ? 1 : 0.6);
+      final rect = Rect.fromLTWH(l.rightSide ? l.left + coverW - w : l.left, 8, w, coverH);
       if (!rect.contains(pos)) continue;
       if (i == _current) {
         final item = widget.reads[i].item;
