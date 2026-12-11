@@ -23,6 +23,7 @@ class AppSettings extends ChangeNotifier {
   static const _kGuidedBalloons = 'comic.guidedBalloons';
   static const _kGuidedStyle = 'comic.guidedStyle';
   static const _kDailyGoal = 'profile.dailyGoalMinutes';
+  static const _kDailyPages = 'profile.dailyGoalPages';
   static const _kReminders = 'profile.reminders';
   static const _kReminderMinutes = 'profile.reminderMinutes';
   static const _kReminderSkip = 'profile.reminderSkipIfGoalMet';
@@ -95,6 +96,14 @@ class AppSettings extends ChangeNotifier {
 
   Future<void> setDailyGoalMinutes(int value) async {
     await _prefs.setInt(_kDailyGoal, value.clamp(0, 600));
+    notifyListeners();
+  }
+
+  /// Meta diária de páginas (0 = sem meta de páginas).
+  int get dailyGoalPages => _prefs.getInt(_kDailyPages) ?? 20;
+
+  Future<void> setDailyGoalPages(int value) async {
+    await _prefs.setInt(_kDailyPages, value.clamp(0, 1000));
     notifyListeners();
   }
 

@@ -4,16 +4,20 @@ import 'package:provider/provider.dart';
 import '../library/domain/book_format.dart';
 import '../library/domain/library_item.dart';
 import '../library/library_controller.dart';
+import '../library/ui/book_cover.dart';
 import '../profile/profile_controller.dart';
 import '../profile/ui/reading_time_tracker.dart';
 import 'comic/comic_reader_screen.dart';
 import 'epub/epub_reader_screen.dart';
 import 'pdf/pdf_reader_screen.dart';
+import 'widgets/book_open_route.dart';
 
 /// Abre o leitor certo para o formato do item, contando o tempo de leitura.
-/// Ao fechar, anuncia as conquistas desbloqueadas.
-Future<void> openReader(BuildContext context, LibraryItem item) async {
-  final path = context.read<LibraryController>().fileFor(item).path;
+/// A capa cresce de [from] (onde ela está na tela, em coordenadas globais) e
+/// abre como um livro. Ao fechar, anuncia as conquistas desbloqueadas.
+Future<void> openReader(BuildContext context, LibraryItem item, {Rect? from}) async {
+  final library = context.read<LibraryController>();
+  final path = library.fileFor(item).path;
   final profile = context.read<ProfileController?>();
   final messenger = ScaffoldMessenger.maybeOf(context);
   final Widget reader = switch (item.format) {
@@ -22,7 +26,13 @@ Future<void> openReader(BuildContext context, LibraryItem item) async {
     BookFormat.cbz || BookFormat.cbr => ComicReaderScreen(item: item),
   };
   final screen = profile == null ? reader : ReadingTimeTracker(item: item, onSession: profile.record, child: reader);
-  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+  await Navigator.of(context).push(
+    BookOpenRoute<void>(
+      builder: (_) => screen,
+      from: from,
+      cover: BookCover(item: item, cover: library.coverFor(item)),
+    ),
+  );
 
   if (profile == null || messenger == null) return;
   // Dá tempo para a última sessão (gravada ao fechar o leitor) entrar.

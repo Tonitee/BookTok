@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 import '../../../core/app_settings.dart';
 import '../../../core/backend_client.dart';
 import '../../library/domain/book_format.dart';
+import '../../profile/ui/reading_time_tracker.dart';
 import '../../library/domain/library_item.dart';
 import '../../library/domain/reading_progress.dart';
 import '../../library/library_controller.dart';
@@ -160,6 +161,7 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
       _page = index;
       _zoomed = false;
     });
+    ReaderPageNotification(index).dispatch(context);
     _precacheAround(index);
     _analyzeAround(index);
     _saveDebounce?.cancel();

@@ -37,14 +37,23 @@ class ProfileController extends ChangeNotifier {
   ReadingStats get stats => _stats;
 
   Duration get dailyGoal => Duration(minutes: settings.dailyGoalMinutes);
+  int get dailyGoalPages => settings.dailyGoalPages;
+
+  /// Meta do dia completa: tempo e páginas.
+  DailyGoal get goal => DailyGoal(time: dailyGoal, pages: dailyGoalPages);
+
   Duration get today => _stats.onDay(clock());
-  bool get goalMetToday => dailyGoal > Duration.zero && today >= dailyGoal;
+  int get pagesToday => _stats.pagesOnDay(clock());
+  bool get goalMetToday => goal.isSet && _stats.goalMetOn(clock(), goal);
 
-  /// Progresso da meta de hoje, de 0 a 1.
-  double get goalProgress =>
-      dailyGoal <= Duration.zero ? 0 : (today.inSeconds / dailyGoal.inSeconds).clamp(0, 1).toDouble();
+  /// Progresso da meta de tempo de hoje, de 0 a 1.
+  double get goalProgress => goal.timeProgress(today);
 
-  int get streak => _stats.currentStreak(clock());
+  /// Progresso da meta de páginas de hoje, de 0 a 1.
+  double get pagesProgress => goal.pagesProgress(pagesToday);
+
+  /// Ofensiva: dias seguidos batendo a meta (tempo e páginas).
+  int get streak => _stats.currentStreak(clock(), goal);
 
   /// Domingo da semana atual.
   DateTime get weekStart => weekStartOf(clock());
@@ -55,12 +64,15 @@ class ProfileController extends ChangeNotifier {
     return _stats.recentItems(start, DateTime(start.year, start.month, start.day + 7));
   }
 
-  /// Progresso da meta (0 a 1) num dia. Sem meta, qualquer leitura conta como dia cumprido.
+  /// Progresso da meta de tempo (0 a 1) num dia. Sem meta, qualquer leitura conta como dia cumprido.
   double goalProgressOn(DateTime day) {
     final read = _stats.onDay(day);
     if (dailyGoal <= Duration.zero) return read >= ReadingStats.streakMinimum ? 1 : 0;
-    return (read.inSeconds / dailyGoal.inSeconds).clamp(0, 1).toDouble();
+    return goal.timeProgress(read);
   }
+
+  /// Progresso da meta de páginas (0 a 1) num dia.
+  double pagesProgressOn(DateTime day) => goal.pagesProgress(_stats.pagesOnDay(day));
 
   int finishedCount(ContentKind kind) =>
       library.items.where((i) => i.kind == kind && (i.progress?.finished ?? false)).length;
@@ -68,7 +80,7 @@ class ProfileController extends ChangeNotifier {
   List<AchievementStatus> get achievementStatuses => evaluateAchievements(
     AchievementContext(
       stats: _stats,
-      dailyGoal: dailyGoal,
+      dailyGoal: goal,
       finishedBooks: finishedCount(ContentKind.book),
       finishedComics: finishedCount(ContentKind.comic),
     ),
@@ -109,6 +121,12 @@ class ProfileController extends ChangeNotifier {
     await syncReminders();
   }
 
+  Future<void> setDailyGoalPages(int pages) async {
+    await settings.setDailyGoalPages(pages);
+    notifyListeners();
+    await syncReminders();
+  }
+
   /// Liga ou desliga os lembretes. Ao ligar, pede permissão; devolve `false`
   /// se ela foi negada.
   Future<bool> setRemindersEnabled(bool value) async {
@@ -131,9 +149,13 @@ class ProfileController extends ChangeNotifier {
     notifyListeners();
   }
 
-  String get reminderBody => settings.dailyGoalMinutes > 0
-      ? 'Que tal ler um pouco? Sua meta é de ${settings.dailyGoalMinutes} min por dia.'
-      : 'Que tal ler um pouco hoje?';
+  String get reminderBody {
+    final parts = [
+      if (settings.dailyGoalMinutes > 0) '${settings.dailyGoalMinutes} min',
+      if (settings.dailyGoalPages > 0) '${settings.dailyGoalPages} páginas',
+    ];
+    return parts.isEmpty ? 'Que tal ler um pouco hoje?' : 'Que tal ler um pouco? Sua meta é de ${parts.join(' e ')} por dia.';
+  }
 
   Future<void> testReminder() => reminders.showNow(reminderBody);
 

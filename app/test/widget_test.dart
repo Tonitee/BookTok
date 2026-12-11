@@ -46,7 +46,7 @@ void main() {
 
     // Começa na tela de início: a semana e o carrossel vazio.
     expect(find.byKey(const Key('week-goal-card')), findsOneWidget);
-    expect(find.text('Lidos nesta semana'), findsOneWidget);
+    expect(find.text('Os livros e quadrinhos que você ler esta semana aparecem aqui.'), findsOneWidget);
     expect(find.byTooltip('Catálogo'), findsOneWidget);
     expect(find.byTooltip('Perfil'), findsOneWidget);
     expect(find.byTooltip('Configurações'), findsNothing);

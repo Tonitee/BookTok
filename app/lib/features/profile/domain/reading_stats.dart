@@ -10,6 +10,30 @@ DateTime weekStartOf(DateTime t) {
   return DateTime(day.year, day.month, day.day - day.weekday % 7);
 }
 
+/// Meta diária: tempo e páginas. Um valor zero desliga aquela parte da meta.
+class DailyGoal {
+  const DailyGoal({this.time = Duration.zero, this.pages = 0});
+
+  final Duration time;
+  final int pages;
+
+  bool get isSet => time > Duration.zero || pages > 0;
+
+  /// Se um dia com [read] de tempo e [pagesRead] páginas cumpriu a meta (as
+  /// duas partes). Sem meta nenhuma, basta ter lido um pouco.
+  bool metBy(Duration read, int pagesRead) {
+    if (!isSet) return read >= ReadingStats.streakMinimum;
+    return read >= time && pagesRead >= pages;
+  }
+
+  /// Progresso do tempo, de 0 a 1.
+  double timeProgress(Duration read) =>
+      time <= Duration.zero ? 0 : (read.inSeconds / time.inSeconds).clamp(0, 1).toDouble();
+
+  /// Progresso das páginas, de 0 a 1.
+  double pagesProgress(int pagesRead) => pages <= 0 ? 0 : (pagesRead / pages).clamp(0, 1).toDouble();
+}
+
 /// Tempo lido de um item num período.
 class ItemReadingTime {
   const ItemReadingTime({
@@ -35,6 +59,10 @@ class ReadingStats {
   ReadingStats(Iterable<ReadingSession> sessions)
     : sessions = List.unmodifiable([...sessions]..sort((a, b) => a.start.compareTo(b.start))) {
     for (final s in this.sessions) {
+      if (s.pages > 0) {
+        final day = dayOf(s.start);
+        _pagesByDay[day] = (_pagesByDay[day] ?? 0) + s.pages;
+      }
       var cursor = s.start;
       while (cursor.isBefore(s.end)) {
         final day = dayOf(cursor);
@@ -51,6 +79,7 @@ class ReadingStats {
   /// Sessões ordenadas pelo início.
   final List<ReadingSession> sessions;
   final _byDay = <DateTime, Duration>{};
+  final _pagesByDay = <DateTime, int>{};
 
   /// Menor tempo num dia para ele contar na sequência de dias lendo.
   static const streakMinimum = Duration(minutes: 1);
@@ -58,6 +87,12 @@ class ReadingStats {
   Duration get total => _byDay.values.fold(Duration.zero, (a, b) => a + b);
 
   Duration onDay(DateTime day) => _byDay[dayOf(day)] ?? Duration.zero;
+
+  /// Páginas lidas num dia (contadas no dia em que o trecho começou).
+  int pagesOnDay(DateTime day) => _pagesByDay[dayOf(day)] ?? 0;
+
+  /// Se o dia cumpriu a [goal].
+  bool goalMetOn(DateTime day, DailyGoal goal) => goal.metBy(onDay(day), pagesOnDay(day));
 
   /// Tempo lido em `[from, to)`.
   Duration between(DateTime from, DateTime to) {
@@ -119,22 +154,22 @@ class ReadingStats {
   Duration totalForItem(String itemId) =>
       sessions.where((s) => s.itemId == itemId).fold(Duration.zero, (a, s) => a + s.duration);
 
-  /// Dias seguidos lendo, terminando hoje. Se hoje ainda não teve leitura, a
-  /// sequência que terminou ontem continua valendo.
-  int currentStreak(DateTime now) {
+  /// Ofensiva: dias seguidos cumprindo a [goal], terminando hoje. Se hoje a
+  /// meta ainda não foi cumprida, a sequência que terminou ontem continua valendo.
+  int currentStreak(DateTime now, DailyGoal goal) {
     var day = dayOf(now);
-    if (onDay(day) < streakMinimum) day = DateTime(day.year, day.month, day.day - 1);
+    if (!goalMetOn(day, goal)) day = DateTime(day.year, day.month, day.day - 1);
     var count = 0;
-    while (onDay(day) >= streakMinimum) {
+    while (goalMetOn(day, goal)) {
       count++;
       day = DateTime(day.year, day.month, day.day - 1);
     }
     return count;
   }
 
-  /// Maior sequência de dias seguidos lendo.
-  int get longestStreak {
-    final days = _byDay.entries.where((e) => e.value >= streakMinimum).map((e) => e.key).toList()..sort();
+  /// Maior ofensiva: mais dias seguidos cumprindo a [goal].
+  int longestStreak(DailyGoal goal) {
+    final days = {..._byDay.keys, ..._pagesByDay.keys}.where((d) => goalMetOn(d, goal)).toList()..sort();
     var best = 0;
     var run = 0;
     DateTime? previous;
@@ -147,8 +182,9 @@ class ReadingStats {
     return best;
   }
 
-  /// Quantos dias bateram a meta.
-  int daysMeetingGoal(Duration goal) => goal <= Duration.zero ? 0 : _byDay.values.where((t) => t >= goal).length;
+  /// Quantos dias cumpriram a meta.
+  int daysMeetingGoal(DailyGoal goal) =>
+      goal.isSet ? {..._byDay.keys, ..._pagesByDay.keys}.where((d) => goalMetOn(d, goal)).length : 0;
 
   /// Número de dias com alguma leitura.
   int get daysRead => _byDay.values.where((t) => t >= streakMinimum).length;
