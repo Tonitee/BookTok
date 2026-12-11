@@ -4,14 +4,29 @@ import 'reading_session.dart';
 /// Início do dia (meia-noite local) de [t].
 DateTime dayOf(DateTime t) => DateTime(t.year, t.month, t.day);
 
+/// Início da semana de [t]: domingo à meia-noite, como no calendário brasileiro.
+DateTime weekStartOf(DateTime t) {
+  final day = dayOf(t);
+  return DateTime(day.year, day.month, day.day - day.weekday % 7);
+}
+
 /// Tempo lido de um item num período.
 class ItemReadingTime {
-  const ItemReadingTime({required this.itemId, required this.title, required this.kind, required this.time});
+  const ItemReadingTime({
+    required this.itemId,
+    required this.title,
+    required this.kind,
+    required this.time,
+    required this.lastRead,
+  });
 
   final String itemId;
   final String title;
   final ContentKind kind;
   final Duration time;
+
+  /// Fim da leitura mais recente do item dentro do período.
+  final DateTime lastRead;
 }
 
 /// Estatísticas calculadas a partir das sessões de leitura. Tudo em horário
@@ -68,18 +83,37 @@ class ReadingStats {
   List<ItemReadingTime> byItem(DateTime from, DateTime to) {
     final times = <String, Duration>{};
     final latest = <String, ReadingSession>{};
+    final lastEnd = <String, DateTime>{};
     for (final s in sessions) {
       final t = _overlap(s, from, to);
       if (t <= Duration.zero) continue;
       times[s.itemId] = (times[s.itemId] ?? Duration.zero) + t;
       latest[s.itemId] = s;
+      final end = s.end.isBefore(to) ? s.end : to;
+      final previous = lastEnd[s.itemId];
+      if (previous == null || end.isAfter(previous)) lastEnd[s.itemId] = end;
     }
     final list = [
       for (final e in times.entries)
-        ItemReadingTime(itemId: e.key, title: latest[e.key]!.title, kind: latest[e.key]!.kind, time: e.value),
+        ItemReadingTime(
+          itemId: e.key,
+          title: latest[e.key]!.title,
+          kind: latest[e.key]!.kind,
+          time: e.value,
+          lastRead: lastEnd[e.key]!,
+        ),
     ]..sort((a, b) => b.time.compareTo(a.time));
     return list;
   }
+
+  /// Itens lidos em `[from, to)`, do lido mais recentemente para o mais antigo.
+  List<ItemReadingTime> recentItems(DateTime from, DateTime to) =>
+      byItem(from, to)..sort((a, b) => b.lastRead.compareTo(a.lastRead));
+
+  /// Tempo de cada um dos 7 dias a partir de [weekStart].
+  List<Duration> daysOfWeek(DateTime weekStart) => [
+    for (var d = 0; d < 7; d++) onDay(DateTime(weekStart.year, weekStart.month, weekStart.day + d)),
+  ];
 
   /// Tempo total por item, desde sempre.
   Duration totalForItem(String itemId) =>

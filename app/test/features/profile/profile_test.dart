@@ -194,10 +194,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('daily-goal-card')), findsOneWidget);
-    expect(find.text('Meta de hoje cumprida! 🎉'), findsOneWidget);
+    expect(find.byKey(const Key('week-goal-card')), findsOneWidget);
+    expect(find.textContaining('Hoje: meta cumprida!'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('daily-goal-card')));
+    await tester.tap(find.byTooltip('Perfil'));
     await tester.pumpAndSettle();
     expect(find.text('Perfil'), findsWidgets);
     expect(find.text('Hoje'), findsOneWidget);

@@ -1,8 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../profile/profile_controller.dart';
-import '../../profile/ui/daily_goal_card.dart';
 import '../../reader/reader_launcher.dart';
 import '../../settings/settings_screen.dart';
 import '../domain/library_item.dart';
@@ -11,16 +9,12 @@ import 'item_details_sheet.dart';
 import 'library_item_card.dart';
 
 class LibraryScreen extends StatelessWidget {
-  const LibraryScreen({super.key, this.onOpenProfile});
-
-  /// Abre a aba de perfil (toque no cartão da meta diária).
-  final VoidCallback? onOpenProfile;
+  const LibraryScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<LibraryController>();
     final items = controller.visibleItems;
-    final hasProfile = context.watch<ProfileController?>() != null;
 
     return Scaffold(
       appBar: AppBar(
@@ -95,12 +89,7 @@ class LibraryScreen extends StatelessWidget {
           label: Text(controller.importing ? 'Importando…' : 'Importar'),
         ),
       ),
-      body: Column(
-        children: [
-          if (hasProfile) DailyGoalCard(onTap: onOpenProfile),
-          Expanded(child: _body(context, controller, items)),
-        ],
-      ),
+      body: _body(context, controller, items),
     );
   }
 
