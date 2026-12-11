@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/ui/glass.dart';
+import '../../../core/ui/goal_colors.dart';
 import '../../library/domain/book_format.dart';
 import '../domain/achievements.dart';
 import '../domain/reading_stats.dart';
@@ -76,8 +78,8 @@ class _Summary extends StatelessWidget {
     final stats = profile.stats;
     final tiles = <(IconData, String, String)>[
       (Icons.timer_outlined, formatDuration(stats.total), 'lidos no total'),
-      (Icons.whatshot, '${profile.streak}', profile.streak == 1 ? 'dia seguido' : 'dias seguidos'),
-      (Icons.emoji_events_outlined, '${stats.longestStreak}', 'recorde de dias'),
+      (Icons.whatshot, '${profile.streak}', profile.streak == 1 ? 'dia de ofensiva' : 'dias de ofensiva'),
+      (Icons.emoji_events_outlined, '${stats.longestStreak(profile.goal)}', 'recorde de ofensiva'),
       (Icons.menu_book, '${profile.finishedCount(ContentKind.book)}', 'livros terminados'),
       (Icons.auto_stories, '${profile.finishedCount(ContentKind.comic)}', 'quadrinhos terminados'),
       (Icons.calendar_month, '${stats.daysRead}', 'dias com leitura'),
@@ -165,15 +167,14 @@ class _PeriodStatsState extends State<_PeriodStats> {
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: SegmentedButton<StatsPeriod>(
+          child: GlassSegmentedSelector<StatsPeriod>(
             segments: const [
-              ButtonSegment(value: StatsPeriod.day, label: Text('Dia')),
-              ButtonSegment(value: StatsPeriod.month, label: Text('Mês')),
-              ButtonSegment(value: StatsPeriod.year, label: Text('Ano')),
+              GlassSegment(value: StatsPeriod.day, label: 'Dia'),
+              GlassSegment(value: StatsPeriod.month, label: 'Mês'),
+              GlassSegment(value: StatsPeriod.year, label: 'Ano'),
             ],
-            selected: {_period},
-            showSelectedIcon: false,
-            onSelectionChanged: (s) => setState(() => _period = s.first),
+            selected: _period,
+            onChanged: (p) => setState(() => _period = p),
           ),
         ),
         Padding(
@@ -326,55 +327,110 @@ class _BarChart extends StatelessWidget {
 class _GoalSection extends StatelessWidget {
   const _GoalSection();
 
-  static const options = [0, 5, 10, 15, 20, 30, 45, 60, 90, 120];
+  static const minuteOptions = [0, 5, 10, 15, 20, 30, 45, 60, 90, 120];
+  static const pageOptions = [0, 5, 10, 15, 20, 30, 50, 75, 100];
 
   @override
   Widget build(BuildContext context) {
     final profile = context.watch<ProfileController>();
     final minutes = profile.settings.dailyGoalMinutes;
-    final daysMet = profile.stats.daysMeetingGoal(profile.dailyGoal);
+    final pages = profile.dailyGoalPages;
+    final daysMet = profile.stats.daysMeetingGoal(profile.goal);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _GoalTile(
+          icon: Icons.schedule,
+          color: GoalColors.time(context),
+          title: minutes == 0 ? 'Sem meta de tempo' : '$minutes min por dia',
+          subtitle: 'Hoje: ${formatDuration(profile.today)}',
+          progress: minutes == 0 ? null : profile.goalProgress,
+          onTap: () => _pick(context, 'Meta diária de tempo', minuteOptions, minutes, (m) => m == 0 ? 'Sem meta' : '$m min',
+              profile.setDailyGoal),
+        ),
+        _GoalTile(
+          icon: Icons.menu_book_outlined,
+          color: GoalColors.pages(context),
+          title: pages == 0 ? 'Sem meta de páginas' : '$pages páginas por dia',
+          subtitle: 'Hoje: ${profile.pagesToday} ${profile.pagesToday == 1 ? 'página' : 'páginas'}',
+          progress: pages == 0 ? null : profile.pagesProgress,
+          onTap: () => _pick(context, 'Meta diária de páginas', pageOptions, pages,
+              (p) => p == 0 ? 'Sem meta' : '$p páginas', profile.setDailyGoalPages),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+          child: Text(
+            profile.goal.isSet
+                ? 'A ofensiva conta os dias em que as duas metas foram cumpridas. Cumprida em $daysMet ${daysMet == 1 ? 'dia' : 'dias'}.'
+                : 'Defina uma meta para acompanhar na tela inicial.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _pick(BuildContext context, String title, List<int> options, int current, String Function(int) label,
+      Future<void> Function(int) save) async {
+    final chosen = await showDialog<int>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(title),
+        children: [
+          for (final o in options)
+            ListTile(
+              title: Text(label(o)),
+              trailing: o == current ? const Icon(Icons.check) : null,
+              onTap: () => Navigator.pop(context, o),
+            ),
+        ],
+      ),
+    );
+    if (chosen != null) await save(chosen);
+  }
+}
+
+class _GoalTile extends StatelessWidget {
+  const _GoalTile({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.subtitle,
+    required this.progress,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String subtitle;
+  final double? progress;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
     return Column(
       children: [
         ListTile(
-          leading: const Icon(Icons.flag_outlined),
-          title: Text(minutes == 0 ? 'Sem meta' : '$minutes min por dia'),
-          subtitle: Text(
-            minutes == 0
-                ? 'Defina uma meta para acompanhar na tela inicial'
-                : 'Cumprida em $daysMet ${daysMet == 1 ? 'dia' : 'dias'} · hoje: ${formatDuration(profile.today)}',
-          ),
+          leading: Icon(icon, color: color),
+          title: Text(title),
+          subtitle: Text(subtitle),
           trailing: const Icon(Icons.edit_outlined),
-          onTap: () => _pick(context, profile, minutes),
+          onTap: onTap,
         ),
-        if (minutes > 0)
+        if (progress != null)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: LinearProgressIndicator(
-              value: profile.goalProgress,
+              value: progress,
               minHeight: 8,
+              color: color,
+              backgroundColor: color.withValues(alpha: 0.2),
               borderRadius: BorderRadius.circular(4),
             ),
           ),
       ],
     );
-  }
-
-  Future<void> _pick(BuildContext context, ProfileController profile, int current) async {
-    final chosen = await showDialog<int>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: const Text('Meta diária de leitura'),
-        children: [
-          for (final m in options)
-            ListTile(
-              title: Text(m == 0 ? 'Sem meta' : '$m min'),
-              trailing: m == current ? const Icon(Icons.check) : null,
-              onTap: () => Navigator.pop(context, m),
-            ),
-        ],
-      ),
-    );
-    if (chosen != null) await profile.setDailyGoal(chosen);
   }
 }
 

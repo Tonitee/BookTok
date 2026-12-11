@@ -1,6 +1,6 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:material_ui/material_ui.dart';
+
+import '../core/ui/glass.dart';
 
 /// Um destino do menu flutuante: só ícone (o nome vira tooltip e leitor de tela).
 class FloatingNavItem {
@@ -25,43 +25,20 @@ class FloatingNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final radius = BorderRadius.circular(999);
     return SafeArea(
       top: false,
       minimum: const EdgeInsets.only(bottom: bottomMargin),
       child: Center(
         heightFactor: 1,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: radius,
-            boxShadow: const [
-              BoxShadow(color: Color(0x2E000000), blurRadius: 24, offset: Offset(0, 8)),
-              BoxShadow(color: Color(0x14000000), blurRadius: 4, offset: Offset(0, 1)),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: radius,
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: scheme.surface.withValues(alpha: dark ? 0.62 : 0.72),
-                  borderRadius: radius,
-                  border: Border.all(color: scheme.onSurface.withValues(alpha: 0.10), width: 0.8),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (var i = 0; i < items.length; i++)
-                        _NavButton(item: items[i], selected: i == selectedIndex, onTap: () => onSelected(i)),
-                    ],
-                  ),
-                ),
-              ),
+        child: GlassSurface(
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var i = 0; i < items.length; i++)
+                  _NavButton(item: items[i], selected: i == selectedIndex, onTap: () => onSelected(i)),
+              ],
             ),
           ),
         ),

@@ -13,7 +13,7 @@ class AchievementContext {
   });
 
   final ReadingStats stats;
-  final Duration dailyGoal;
+  final DailyGoal dailyGoal;
   final int finishedBooks;
   final int finishedComics;
 }
@@ -92,26 +92,26 @@ final achievements = <Achievement>[
   Achievement(
     id: 'streak_3',
     title: 'Pegando o ritmo',
-    description: 'Leia 3 dias seguidos.',
+    description: 'Bata a meta 3 dias seguidos.',
     icon: Icons.whatshot,
     target: 3,
-    progress: (c) => c.stats.longestStreak,
+    progress: (c) => c.stats.longestStreak(c.dailyGoal),
   ),
   Achievement(
     id: 'streak_7',
     title: 'Semana inteira',
-    description: 'Leia 7 dias seguidos.',
+    description: 'Bata a meta 7 dias seguidos.',
     icon: Icons.whatshot,
     target: 7,
-    progress: (c) => c.stats.longestStreak,
+    progress: (c) => c.stats.longestStreak(c.dailyGoal),
   ),
   Achievement(
     id: 'streak_30',
     title: 'Hábito formado',
-    description: 'Leia 30 dias seguidos.',
+    description: 'Bata a meta 30 dias seguidos.',
     icon: Icons.whatshot,
     target: 30,
-    progress: (c) => c.stats.longestStreak,
+    progress: (c) => c.stats.longestStreak(c.dailyGoal),
   ),
   Achievement(
     id: 'goal_1',

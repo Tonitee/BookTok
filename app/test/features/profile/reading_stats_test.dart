@@ -50,14 +50,38 @@ void main() {
       // Menos de 1 minuto não conta na sequência.
       session('a', DateTime(2026, 12, 7, 10), const Duration(seconds: 30)),
     ]);
-    expect(stats.longestStreak, 3);
-    expect(stats.currentStreak(DateTime(2026, 12, 6, 22)), 2);
+    // Sem meta, qualquer dia com leitura conta.
+    const noGoal = DailyGoal();
+    expect(stats.longestStreak(noGoal), 3);
+    expect(stats.currentStreak(DateTime(2026, 12, 6, 22), noGoal), 2);
     // Hoje ainda sem leitura: a sequência até ontem continua valendo.
-    expect(stats.currentStreak(DateTime(2026, 12, 7, 9)), 2);
-    expect(stats.currentStreak(DateTime(2026, 12, 8, 9)), 0);
-    expect(stats.daysMeetingGoal(const Duration(minutes: 20)), 2);
+    expect(stats.currentStreak(DateTime(2026, 12, 7, 9), noGoal), 2);
+    expect(stats.currentStreak(DateTime(2026, 12, 8, 9), noGoal), 0);
+    expect(stats.daysMeetingGoal(const DailyGoal(time: Duration(minutes: 20))), 2);
     expect(stats.daysRead, 5);
     expect(stats.longestSession, const Duration(minutes: 30));
+  });
+
+  test('a ofensiva só conta os dias com as duas metas cumpridas', () {
+    ReadingSession read(int day, int minutes, int pages) =>
+        session('a', DateTime(2026, 12, day, 10), Duration(minutes: minutes)).copyWith(pages: pages);
+    final stats = ReadingStats([
+      read(1, 30, 20),
+      read(2, 30, 5), // tempo ok, páginas não
+      read(3, 30, 25),
+      read(4, 20, 12),
+      read(4, 15, 10), // duas sessões somam no mesmo dia
+      read(5, 10, 30), // páginas ok, tempo não
+    ]);
+    const goal = DailyGoal(time: Duration(minutes: 30), pages: 20);
+    expect(stats.pagesOnDay(DateTime(2026, 12, 4, 23)), 22);
+    expect(stats.goalMetOn(DateTime(2026, 12, 2), goal), isFalse);
+    expect(stats.goalMetOn(DateTime(2026, 12, 4), goal), isTrue);
+    expect(stats.longestStreak(goal), 2);
+    // Dia 5 ainda sem a meta: a ofensiva até ontem (3 e 4) continua valendo.
+    expect(stats.currentStreak(DateTime(2026, 12, 5, 22), goal), 2);
+    expect(stats.currentStreak(DateTime(2026, 12, 6, 9), goal), 0);
+    expect(stats.daysMeetingGoal(goal), 3);
   });
 
   test('detecta leitura de madrugada', () {
