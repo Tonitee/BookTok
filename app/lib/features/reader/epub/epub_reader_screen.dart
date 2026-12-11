@@ -10,6 +10,7 @@ import '../../../core/app_settings.dart';
 import '../../library/domain/library_item.dart';
 import '../../library/domain/reading_progress.dart';
 import '../../library/library_controller.dart';
+import '../widgets/page_curl.dart';
 import '../widgets/reader_overlay.dart';
 import 'epub_document.dart';
 import 'pagination.dart';
@@ -29,6 +30,7 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
   final _htmlKey = GlobalKey<HtmlWidgetState>();
   final _contentKey = GlobalKey();
   final _focus = FocusNode();
+  final _curl = GlobalKey<PageCurlState>();
   late final LibraryController _library;
 
   EpubDocument? _doc;
@@ -138,6 +140,7 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
       _pendingAnchor = null;
       _goToAnchor(anchor);
     }
+    if (height > 0 && !(_chapterReady?.isCompleted ?? true)) _chapterReady!.complete();
   }
 
   Future<void> _goToAnchor(String anchor) async {
@@ -209,22 +212,40 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
     return true;
   }
 
+  bool _canTurn(bool forward) {
+    final doc = _doc;
+    if (doc == null) return false;
+    return forward
+        ? _page < _starts.length - 1 || _chapter < doc.chapterCount - 1
+        : _page > 0 || _chapter > 0;
+  }
+
+  /// Completa quando o capítulo novo estiver medido e na página certa.
+  Completer<void>? _chapterReady;
+
+  /// Troca a página sem animação (o PageCurl anima por cima). Se mudar de
+  /// capítulo, espera ele ser montado e medido.
+  Future<void> _turnNow(bool forward) {
+    final chapter = _chapter;
+    forward ? _next() : _previous();
+    if (_chapter == chapter) return Future.value();
+    final ready = _chapterReady = Completer<void>();
+    return ready.future.timeout(const Duration(milliseconds: 1500), onTimeout: () {});
+  }
+
+  /// Vira com a animação da folha.
+  void _turn(bool forward) => _curl.currentState?.turn(forward);
+
   /// Bordas viram a página; o meio mostra/esconde os controles.
   void _onTapUp(TapUpDetails details, double width) {
     final x = details.localPosition.dx / width;
     if (x < 0.3) {
-      _previous();
+      _turn(false);
     } else if (x > 0.7) {
-      _next();
+      _turn(true);
     } else {
       setState(() => _chrome = !_chrome);
     }
-  }
-
-  void _onSwipe(DragEndDetails details) {
-    final v = details.primaryVelocity ?? 0;
-    if (v < -200) _next();
-    if (v > 200) _previous();
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -233,10 +254,10 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
       case LogicalKeyboardKey.arrowRight:
       case LogicalKeyboardKey.pageDown:
       case LogicalKeyboardKey.space:
-        _next();
+        _turn(true);
       case LogicalKeyboardKey.arrowLeft:
       case LogicalKeyboardKey.pageUp:
-        _previous();
+        _turn(false);
       default:
         return KeyEventResult.ignored;
     }
@@ -292,10 +313,9 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
         final visible = _page + 1 < _starts.length ? _starts[_page + 1] - start : pageHeight;
         final muted = colors.text.withValues(alpha: 0.5);
 
-        return GestureDetector(
+        final page = GestureDetector(
           behavior: HitTestBehavior.translucent,
           onTapUp: (d) => _onTapUp(d, constraints.maxWidth),
-          onHorizontalDragEnd: _onSwipe,
           child: Stack(
             children: [
               Positioned(
@@ -368,6 +388,13 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
               ),
             ],
           ),
+        );
+        return PageCurl(
+          key: _curl,
+          canTurn: _canTurn,
+          onTurn: _turnNow,
+          paperColor: colors.background,
+          child: ColoredBox(color: colors.background, child: page),
         );
       },
     );
