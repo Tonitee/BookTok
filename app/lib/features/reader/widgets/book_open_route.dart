@@ -1,6 +1,11 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
 
 import 'package:material_ui/material_ui.dart';
+
+import 'page_curl.dart';
 
 /// Abre o leitor como um livro: a capa sai de onde estava ([from], em
 /// coordenadas globais), cresce até ocupar a tela e se abre girando pela
@@ -15,6 +20,16 @@ class BookOpenRoute<T> extends PageRoute<T> {
 
   /// Onde a capa estava na tela. Sem ele, a capa nasce pequena no centro.
   final Rect? from;
+
+  /// Foto da capa em tela cheia, tirada quando ela começa a abrir e reusada
+  /// para fechar.
+  final _snapshot = CoverSnapshot();
+
+  @override
+  void dispose() {
+    _snapshot.dispose();
+    super.dispose();
+  }
 
   @override
   Duration get transitionDuration => const Duration(milliseconds: 620);
@@ -58,7 +73,14 @@ class BookOpenRoute<T> extends PageRoute<T> {
           builder: (context, page) {
             final t = animation.value;
             if (t >= 1) return page!;
-            return BookOpenTransition(progress: t, from: origin, to: screen, cover: cover, page: page!);
+            return BookOpenTransition(
+              progress: t,
+              from: origin,
+              to: screen,
+              cover: cover,
+              page: page!,
+              snapshot: _snapshot,
+            );
           },
         );
       },
@@ -78,9 +100,22 @@ class BookOpenRoute<T> extends PageRoute<T> {
   }
 }
 
+/// Guarda a foto da capa usada na curva.
+class CoverSnapshot {
+  ui.Image? image;
+
+  void dispose() {
+    image?.dispose();
+    image = null;
+  }
+}
+
 /// Um quadro da animação de abrir o livro, em [progress] de 0 (capa no lugar
 /// de origem) a 1 (leitor em tela cheia).
-class BookOpenTransition extends StatelessWidget {
+///
+/// A capa é macia: ao abrir, ela se enrola como uma onda fechada (a mesma
+/// curva da virada de página) da borda de fora até a lombada.
+class BookOpenTransition extends StatefulWidget {
   const BookOpenTransition({
     super.key,
     required this.progress,
@@ -88,6 +123,7 @@ class BookOpenTransition extends StatelessWidget {
     required this.to,
     required this.cover,
     required this.page,
+    required this.snapshot,
   });
 
   final double progress;
@@ -95,23 +131,45 @@ class BookOpenTransition extends StatelessWidget {
   final Rect to;
   final Widget cover;
   final Widget page;
+  final CoverSnapshot snapshot;
 
-  /// A capa cresce até a tela nos primeiros 60% do tempo...
-  static const _grow = Interval(0, 0.6, curve: Curves.easeOutCubic);
+  /// A capa cresce até a tela...
+  static const grow = Interval(0, 0.5, curve: Curves.easeOutCubic);
 
-  /// ...e começa a abrir um pouco antes de terminar de crescer, para não ter pausa.
-  static const _open = Interval(0.38, 1, curve: Curves.easeInOutCubic);
+  /// ...e começa a se enrolar um pouco antes de terminar de crescer, para não ter pausa.
+  static const open = Interval(0.42, 1, curve: Curves.easeInOutSine);
+
+  @override
+  State<BookOpenTransition> createState() => _BookOpenTransitionState();
+}
+
+class _BookOpenTransitionState extends State<BookOpenTransition> {
+  final _coverKey = GlobalKey();
+
+  /// Tira a foto da capa (já desenhada no quadro anterior) para começar a curva.
+  ui.Image? _image() {
+    final cached = widget.snapshot.image;
+    if (cached != null) return cached;
+    final box = _coverKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+    if (box == null || !box.hasSize || box.debugNeedsPaint) return null;
+    try {
+      return widget.snapshot.image = box.toImageSync(pixelRatio: MediaQuery.devicePixelRatioOf(context));
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final grow = _grow.transform(progress);
-    final open = _open.transform(progress);
+    final from = widget.from;
+    final to = widget.to;
+    final grow = BookOpenTransition.grow.transform(widget.progress);
+    final open = BookOpenTransition.open.transform(widget.progress);
     final rect = Rect.lerp(from, to, grow)!;
     final radius = BorderRadius.circular(6 * (1 - grow));
-    // Passa um pouco de 90° para a capa sumir de vez atrás da lombada.
-    final angle = open * math.pi * 0.62;
-    // Sombra da capa: maior enquanto "levanta" da tela e some ao abrir.
+    // Sombra da capa: maior enquanto "levanta" da tela.
     final lift = math.sin(grow * math.pi).clamp(0.0, 1.0);
+    final image = open > 0 ? _image() : null;
 
     return Stack(
       children: [
@@ -132,65 +190,60 @@ class BookOpenTransition extends StatelessWidget {
               maxWidth: to.width,
               minHeight: to.height,
               maxHeight: to.height,
-              child: Transform.translate(offset: Offset(to.left - rect.left, to.top - rect.top), child: page),
+              child: Transform.translate(offset: Offset(to.left - rect.left, to.top - rect.top), child: widget.page),
             ),
           ),
         ),
-        // Sombra da lombada sobre a página enquanto a capa abre.
-        if (open > 0 && open < 1)
-          Positioned.fromRect(
-            rect: rect,
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      Colors.black.withValues(alpha: 0.28 * (1 - open)),
-                      Colors.transparent,
-                    ],
-                    stops: const [0, 0.35],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        // A capa, girando pela lombada (borda esquerda).
-        if (angle < math.pi / 2)
-          Positioned.fromRect(
-            rect: rect,
-            child: IgnorePointer(
-              child: Transform(
-                alignment: Alignment.centerLeft,
-                transform: Matrix4.identity()
-                  ..setEntry(3, 2, 1 / to.width.clamp(1, double.infinity))
-                  ..rotateY(-angle),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: radius,
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.35 * lift),
-                        blurRadius: 30 * lift,
-                        offset: Offset(0, 16 * lift),
-                      ),
-                    ],
-                  ),
-                  child: ClipRRect(
-                    borderRadius: radius,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        cover,
-                        // Escurece a capa conforme ela vira (luz rasante).
-                        ColoredBox(color: Colors.black.withValues(alpha: 0.45 * open)),
+        Positioned.fromRect(
+          rect: rect,
+          child: IgnorePointer(
+            child: image == null
+                // Antes de abrir: a capa de verdade, com sombra.
+                ? DecoratedBox(
+                    key: const ValueKey('flat-cover'),
+                    decoration: BoxDecoration(
+                      borderRadius: radius,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.35 * lift),
+                          blurRadius: 30 * lift,
+                          offset: Offset(0, 16 * lift),
+                        ),
                       ],
                     ),
+                    child: RepaintBoundary(
+                      key: _coverKey,
+                      child: ClipRRect(borderRadius: radius, child: widget.cover),
+                    ),
+                  )
+                // Abrindo: a foto da capa se enrolando da borda de fora até a lombada.
+                : CustomPaint(
+                    key: const ValueKey('curling-cover'),
+                    size: rect.size,
+                    painter: _curlPainter(image, rect.size, open),
                   ),
-                ),
-              ),
-            ),
           ),
+        ),
       ],
+    );
+  }
+
+  CurlPainter _curlPainter(ui.Image image, Size size, double open) {
+    final w = size.width;
+    final h = size.height;
+    // O "dedo" puxa a borda de fora (um pouco abaixo do meio) até passar da lombada.
+    final far = -(w + math.pi * w * 0.11 + 24);
+    final grab = Offset(w, h * 0.72);
+    final finger = Offset(w + (far - w) * open, h * 0.72 - h * 0.06 * math.sin(open * math.pi));
+    return CurlPainter(
+      turning: image,
+      base: null,
+      // A foto pode ter sido tirada um pouco antes de a capa chegar ao tamanho final.
+      pixelRatio: image.width / w,
+      grab: grab,
+      finger: finger,
+      mirror: false,
+      paperColor: const Color(0xFFF3EBDD),
     );
   }
 }
