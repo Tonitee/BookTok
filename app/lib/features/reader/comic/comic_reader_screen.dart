@@ -19,11 +19,10 @@ import '../widgets/reader_overlay.dart';
 import '../widgets/reader_zones.dart';
 import '../widgets/zoomable_page.dart';
 import 'comic_archive.dart';
-import 'guided/guided_math.dart';
+import 'guided/guided_overlay.dart';
 import 'guided/guided_steps.dart';
 import 'guided/page_layout.dart';
 import 'guided/panel_detector.dart';
-import 'guided/text_popup.dart';
 
 class ComicReaderScreen extends StatefulWidget {
   const ComicReaderScreen({super.key, required this.item});
@@ -34,7 +33,7 @@ class ComicReaderScreen extends StatefulWidget {
   State<ComicReaderScreen> createState() => _ComicReaderScreenState();
 }
 
-class _ComicReaderScreenState extends State<ComicReaderScreen> {
+class _ComicReaderScreenState extends State<ComicReaderScreen> with SingleTickerProviderStateMixin {
   late final LibraryController _library;
   late final AppLifecycleListener _lifecycle;
   late LibraryItem _item;
@@ -54,7 +53,23 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
   // Leitura guiada.
   final _layouts = <(int, bool), PageLayout>{};
   final _analyzing = <(int, bool)>{};
+  /// Posição na página atual (ver [guidedMove]): 0 = página limpa.
   int _step = 0;
+
+  /// Para onde a leitura guiada está indo; o andamento fica em [_guide].
+  int? _toStep;
+  late final AnimationController _guide = AnimationController(vsync: this);
+  double _guideTarget = 0;
+
+  /// Swipe vertical em andamento.
+  double _dragDy = 0;
+  ({int pageDelta, int step})? _dragMove;
+
+  /// Ao chegar numa página pela leitura guiada, o destaque entra depois da virada.
+  Timer? _landing;
+
+  /// Swipe feito antes da página terminar de ser analisada: segue quando ficar pronta.
+  int? _waitingPage;
   final _focus = FocusNode();
   final _curl = GlobalKey<PageCurlState>();
 
@@ -121,6 +136,8 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
     _lifecycle.dispose();
     _archive?.close();
     _pages?.dispose();
+    _guide.dispose();
+    _landing?.cancel();
     _focus.dispose();
     super.dispose();
   }
@@ -158,9 +175,15 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
   }
 
   void _onPageChanged(int index) {
+    _landing?.cancel();
+    _guide.stop();
     setState(() {
       _page = index;
       _zoomed = false;
+      _step = 0;
+      _toStep = null;
+      _guide.value = 0;
+      _waitingPage = null;
     });
     ReaderPageNotification(index).dispatch(context);
     _precacheAround(index);
@@ -191,6 +214,11 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
   }
 
   // ---------- Leitura guiada ----------
+  //
+  // Não é um modo separado: swipe para cima mostra o próximo texto (ou quadro)
+  // e swipe para baixo o anterior. Depois do último (e antes do primeiro) há
+  // um swipe que deixa só a página; o seguinte passa para a página vizinha.
+  // Swipe horizontal e toques nas bordas continuam virando a página.
 
   AppSettings get _settings => context.read<AppSettings>();
 
@@ -202,11 +230,21 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
 
   PageLayout? _layoutOf(int page) => _layouts[(page, _settings.comicRightToLeft)];
 
-  List<GuidedStep> _stepsOf(int page) => guidedSteps(_layoutOf(page) ?? PageLayout.empty, _mode);
+  /// Alvos da página (sem o passo "página inteira").
+  List<GuidedStep> _targetsOf(int page) {
+    final layout = _layoutOf(page);
+    if (layout == null) return const [];
+    return guidedSteps(layout, _mode).skip(1).toList();
+  }
 
-  /// Analisa a página atual e as vizinhas em segundo plano.
+  GuidedStep? _targetAt(int page, int step) {
+    final targets = _targetsOf(page);
+    return step >= 1 && step <= targets.length ? targets[step - 1] : null;
+  }
+
+  /// Analisa a página atual e as vizinhas em segundo plano, para o primeiro
+  /// swipe já ter os textos prontos.
   void _analyzeAround(int index) {
-    if (!_settings.comicGuided) return;
     for (final i in [index, index + 1, index - 1]) {
       _analyze(i);
     }
@@ -229,6 +267,10 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
     } finally {
       _analyzing.remove(key);
     }
+    if (mounted && _waitingPage == page && page == _page) {
+      setState(() => _waitingPage = null);
+      _guided(true);
+    }
   }
 
   /// Função estática: um closure dentro do método levaria o `State` junto
@@ -236,7 +278,7 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
   static Future<PageLayout> _detectInIsolate(Uint8List bytes, bool rtl) =>
       Isolate.run(() => const PanelDetector().analyzeImageBytes(bytes, rightToLeft: rtl));
 
-  /// Virada com a folha curvando (fora da leitura guiada).
+  /// Virada com a folha curvando.
   bool _canTurn(bool forward) {
     final next = _page + (forward ? 1 : -1);
     return next >= 0 && next < (_archive?.pageCount ?? 0);
@@ -244,40 +286,113 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
 
   void _turnNow(bool forward) => _goTo(_page + (forward ? 1 : -1), animate: false);
 
-  void _forward() {
-    if (!_settings.comicGuided) {
-      _curl.currentState?.turn(true);
-      return;
-    }
-    if (_step < _stepsOf(_page).length - 1) {
-      setState(() => _step++);
-    } else if (_page < (_archive?.pageCount ?? 0) - 1) {
-      setState(() => _step = 0);
-      _goTo(_page + 1, animate: false);
-    }
+  void _forward() => _curl.currentState?.turn(true);
+
+  void _backward() => _curl.currentState?.turn(false);
+
+  /// Conclui na hora uma passagem da leitura guiada que ainda está animando.
+  void _finishGuide() {
+    final to = _toStep;
+    if (to != null && _guideTarget == 1) _step = to;
+    _toStep = null;
+    _guide.value = 0;
   }
 
-  void _backward() {
-    if (!_settings.comicGuided) {
-      _curl.currentState?.turn(false);
-      return;
-    }
-    if (_step > 0) {
-      setState(() => _step--);
-    } else if (_page > 0) {
-      setState(() => _step = _stepsOf(_page - 1).length - 1);
-      _goTo(_page - 1, animate: false);
-    }
-  }
-
-  Future<void> _toggleGuided() async {
-    final value = !_settings.comicGuided;
-    await _settings.setComicGuided(value);
-    setState(() {
-      _step = 0;
-      _zoomed = false;
+  void _animateGuide(double target, {Duration? duration}) {
+    _guideTarget = target;
+    final distance = (target - _guide.value).abs();
+    _guide
+        .animateTo(
+          target,
+          duration: duration ?? Duration(milliseconds: (90 + 260 * distance).round()),
+          curve: Curves.easeOutCubic,
+        )
+        .then((_) {
+      if (mounted) setState(_finishGuide);
     });
-    _analyzeAround(_page);
+  }
+
+  /// Um passo da leitura guiada sem arrastar (teclado, ou depois da análise).
+  void _guided(bool forward) {
+    if (_layoutOf(_page) == null) {
+      setState(() => _waitingPage = _page);
+      _analyze(_page);
+      return;
+    }
+    _landing?.cancel();
+    setState(_finishGuide);
+    final move = guidedMove(step: _step, count: _targetsOf(_page).length, forward: forward);
+    if (move.pageDelta != 0) {
+      _turnGuided(forward);
+      return;
+    }
+    setState(() => _toStep = move.step);
+    _animateGuide(1, duration: const Duration(milliseconds: 320));
+  }
+
+  /// Passa de página pela leitura guiada: vira a folha e, quando ela assenta,
+  /// o primeiro texto (indo) ou o último (voltando) cresce do seu lugar.
+  Future<void> _turnGuided(bool forward) async {
+    if (!_canTurn(forward)) return;
+    final curl = _curl.currentState;
+    if (curl == null) return;
+    await curl.turn(forward);
+    if (!mounted) return;
+    _landing?.cancel();
+    _landing = Timer(Duration(milliseconds: forward ? 300 : 560), () {
+      if (!mounted) return;
+      final landing = guidedLanding(count: _targetsOf(_page).length, forward: forward);
+      if (landing == 0 || _step != 0 || _toStep != null) return;
+      setState(() => _toStep = landing);
+      _animateGuide(1, duration: const Duration(milliseconds: 340));
+    });
+  }
+
+  bool get _canGuide => _archive != null && !_zoomed;
+
+  void _onVerticalDragStart(DragStartDetails d) {
+    _landing?.cancel();
+    setState(_finishGuide);
+    _dragDy = 0;
+    _dragMove = null;
+  }
+
+  void _onVerticalDragUpdate(DragUpdateDetails d, double height) {
+    _dragDy += d.delta.dy;
+    if (_dragDy == 0) return;
+    final forward = _dragDy < 0; // para cima avança
+    final layout = _layoutOf(_page);
+    if (layout == null) return;
+    final move = guidedMove(step: _step, count: _targetsOf(_page).length, forward: forward);
+    _dragMove = move;
+    setState(() {
+      if (move.pageDelta != 0) {
+        _toStep = null;
+        _guide.value = 0;
+      } else {
+        // O destaque acompanha o dedo: ¼ da tela completa a passagem.
+        _toStep = move.step;
+        _guide.value = (_dragDy.abs() / (height * 0.25)).clamp(0.0, 1.0);
+      }
+    });
+  }
+
+  void _onVerticalDragEnd(DragEndDetails d) {
+    final v = d.primaryVelocity ?? 0;
+    final forward = _dragDy != 0 ? _dragDy < 0 : v < 0;
+    final flung = v.abs() > 450 && (v < 0) == forward;
+    if (_layoutOf(_page) == null) {
+      if (_dragDy.abs() > 40 || flung) _guided(forward);
+      return;
+    }
+    final move = _dragMove;
+    _dragMove = null;
+    if (move == null) return;
+    if (move.pageDelta != 0) {
+      if (_dragDy.abs() > 48 || flung) _turnGuided(forward);
+      return;
+    }
+    _animateGuide(_guide.value > 0.3 || flung ? 1 : 0);
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -288,11 +403,13 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
         rtl ? _backward() : _forward();
       case LogicalKeyboardKey.arrowLeft:
         rtl ? _forward() : _backward();
+      case LogicalKeyboardKey.arrowDown:
       case LogicalKeyboardKey.space:
       case LogicalKeyboardKey.pageDown:
-        _forward();
+        if (_canGuide) _guided(true);
+      case LogicalKeyboardKey.arrowUp:
       case LogicalKeyboardKey.pageUp:
-        _backward();
+        if (_canGuide) _guided(false);
       default:
         return KeyEventResult.ignored;
     }
@@ -319,34 +436,34 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
             ),
       actions: [
         if (archive != null) ...[
-          IconButton(
-            tooltip: settings.comicGuided ? 'Desligar leitura guiada' : 'Leitura guiada (quadro a quadro)',
-            isSelected: settings.comicGuided,
-            icon: const Icon(Icons.center_focus_weak),
-            selectedIcon: const Icon(Icons.center_focus_strong),
-            onPressed: _toggleGuided,
+          PopupMenuButton<String>(
+            tooltip: 'Leitura guiada (swipe para cima e para baixo)',
+            icon: const Icon(Icons.center_focus_strong),
+            initialValue: settings.guidedStyle,
+            onSelected: (v) {
+              settings.setGuidedStyle(v);
+              setState(() {
+                _step = 0;
+                _toStep = null;
+                _guide.value = 0;
+              });
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'popup', child: Text('Texto em destaque')),
+              PopupMenuItem(value: 'balloons', child: Text('Quadros e textos')),
+              PopupMenuItem(value: 'panels', child: Text('Só quadros')),
+            ],
           ),
-          if (settings.comicGuided)
-            PopupMenuButton<String>(
-              tooltip: 'Estilo da leitura guiada',
-              icon: const Icon(Icons.tune),
-              initialValue: settings.guidedStyle,
-              onSelected: (v) {
-                settings.setGuidedStyle(v);
-                setState(() => _step = 0);
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'popup', child: Text('Texto em destaque')),
-                PopupMenuItem(value: 'balloons', child: Text('Quadros e textos')),
-                PopupMenuItem(value: 'panels', child: Text('Só quadros')),
-              ],
-            ),
           IconButton(
             tooltip: rtl ? 'Direita para a esquerda' : 'Esquerda para a direita',
             icon: Icon(rtl ? Icons.format_textdirection_r_to_l : Icons.format_textdirection_l_to_r),
             onPressed: () {
               settings.setComicRightToLeft(!rtl);
-              setState(() => _step = 0);
+              setState(() {
+                _step = 0;
+                _toStep = null;
+                _guide.value = 0;
+              });
               _analyzeAround(_page);
             },
           ),
@@ -356,12 +473,12 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
         focusNode: _focus,
         autofocus: true,
         onKeyEvent: _onKey,
-        child: _buildBody(archive, rtl, settings.comicGuided),
+        child: _buildBody(archive, rtl),
       ),
     );
   }
 
-  Widget _buildBody(ComicArchive? archive, bool rtl, bool guided) {
+  Widget _buildBody(ComicArchive? archive, bool rtl) {
     if (_needsConversion) {
       return _Message(
         icon: Icons.sync_alt,
@@ -383,64 +500,71 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
 
     return LayoutBuilder(
       builder: (context, constraints) => GestureDetector(
-        onTapUp: _zoomed && !guided ? null : (d) => _onTapUp(d, constraints.maxWidth, rtl),
+        onTapUp: _zoomed ? null : (d) => _onTapUp(d, constraints.maxWidth, rtl),
+        onVerticalDragStart: _canGuide ? _onVerticalDragStart : null,
+        onVerticalDragUpdate: _canGuide ? (d) => _onVerticalDragUpdate(d, constraints.maxHeight) : null,
+        onVerticalDragEnd: _canGuide ? _onVerticalDragEnd : null,
+        onVerticalDragCancel: _canGuide ? () => _onVerticalDragEnd(DragEndDetails(primaryVelocity: 0)) : null,
         child: Stack(
           fit: StackFit.expand,
           children: [
             PageCurl(
               key: _curl,
-              enabled: !guided && !_zoomed,
+              enabled: !_zoomed,
               rightToLeft: rtl,
               canTurn: _canTurn,
               onTurn: _turnNow,
-              child: ColoredBox(
-                color: Colors.black,
-                child: PageView.builder(
-                  controller: _pages,
-                  reverse: rtl,
-                  // Quem vira a página é o PageCurl (ou a leitura guiada).
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: archive.pageCount,
-                  onPageChanged: _onPageChanged,
-                  itemBuilder: (context, index) {
-                    if (guided) {
-                      final layout = _layoutOf(index);
-                      final steps = _stepsOf(index);
-                      final step = index == _page ? _step.clamp(0, steps.length - 1) : 0;
-                      return _GuidedPage(
-                        key: ValueKey(('guided', index)),
-                        image: _image(index),
-                        aspectRatio: layout?.aspectRatio,
-                        target: steps[step].view,
-                        popup: steps[step].popup,
-                      );
-                    }
-                    return ZoomablePage(
-                      key: ValueKey(index),
-                      onZoomChanged: (z) {
-                        if (z != _zoomed) setState(() => _zoomed = z);
+              // A camada guiada fica dentro da folha: se a página virar com um
+              // destaque aberto, ele vai junto com ela.
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ColoredBox(
+                    color: Colors.black,
+                    child: PageView.builder(
+                      controller: _pages,
+                      reverse: rtl,
+                      // Quem vira a página é o PageCurl (ou a leitura guiada).
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: archive.pageCount,
+                      onPageChanged: _onPageChanged,
+                      itemBuilder: (context, index) {
+                        return ZoomablePage(
+                          key: ValueKey(index),
+                          onZoomChanged: (z) {
+                            if (z == _zoomed) return;
+                            setState(() {
+                              _zoomed = z;
+                              // Zoom com os dedos: a leitura guiada sai de cena.
+                              _step = 0;
+                              _toStep = null;
+                              _guide.value = 0;
+                            });
+                          },
+                          child: Image(
+                            image: _image(index),
+                            fit: BoxFit.contain,
+                            filterQuality: FilterQuality.medium,
+                            gaplessPlayback: true,
+                            errorBuilder: (_, _, _) => const Center(
+                              child: Icon(Icons.broken_image_outlined, color: Colors.white54, size: 48),
+                            ),
+                          ),
+                        );
                       },
-                      child: Image(
-                        image: _image(index),
-                        fit: BoxFit.contain,
-                        filterQuality: FilterQuality.medium,
-                        gaplessPlayback: true,
-                        errorBuilder: (_, _, _) => const Center(
-                          child: Icon(Icons.broken_image_outlined, color: Colors.white54, size: 48),
-                        ),
-                      ),
-                    );
-                  },
-                ),
+                    ),
+                  ),
+                  _buildGuided(),
+                ],
               ),
             ),
-            if (guided && _layoutOf(_page) == null)
+            if (_waitingPage == _page && _layoutOf(_page) == null)
               Positioned(
                 right: 16,
                 bottom: MediaQuery.paddingOf(context).bottom + (_chrome ? 96 : 16),
-                child: const _Badge(text: 'Analisando quadros…', busy: true),
+                child: const _Badge(text: 'Procurando os textos…', busy: true),
               )
-            else if (guided && _chrome)
+            else if (_chrome && _layoutOf(_page) != null)
               Positioned(
                 right: 16,
                 top: MediaQuery.paddingOf(context).top + 72,
@@ -452,118 +576,33 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
     );
   }
 
-  String _guidedInfo() {
+  Widget _buildGuided() {
     final layout = _layoutOf(_page);
-    final panels = layout?.panels.where((p) => p.rect.area < 0.9).length ?? 0;
-    final steps = _stepsOf(_page).length;
-    if (_mode == GuidedMode.textPopup) {
-      if (steps <= 1) return 'Sem texto detectado nesta página';
-      return _step == 0 ? '${steps - 1} ${steps == 2 ? 'texto' : 'textos'} nesta página' : 'texto $_step de ${steps - 1}';
-    }
-    return panels == 0
-        ? 'Sem quadros detectados nesta página'
-        : '$panels quadros · passo ${_step + 1} de $steps';
-  }
-}
-
-/// Página da leitura guiada: anima o enquadramento até [target].
-class _GuidedPage extends StatefulWidget {
-  const _GuidedPage({super.key, required this.image, required this.aspectRatio, required this.target, this.popup});
-
-  final ImageProvider image;
-
-  /// Largura/altura da página; null enquanto não foi analisada.
-  final double? aspectRatio;
-  final NRect target;
-
-  /// Trecho mostrado ampliado por cima da página (modo destaque).
-  final NRect? popup;
-
-  @override
-  State<_GuidedPage> createState() => _GuidedPageState();
-}
-
-class _GuidedPageState extends State<_GuidedPage> with SingleTickerProviderStateMixin {
-  final _transform = TransformationController();
-  late final AnimationController _anim =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 380))
-        ..addListener(() => _transform.value = _tween!.evaluate(CurvedAnimation(parent: _anim, curve: Curves.easeInOutCubic)));
-  Matrix4Tween? _tween;
-  Size? _viewport;
-
-  @override
-  void didUpdateWidget(_GuidedPage old) {
-    super.didUpdateWidget(old);
-    if (old.target != widget.target || old.aspectRatio != widget.aspectRatio) _animate();
-  }
-
-  @override
-  void dispose() {
-    _anim.dispose();
-    _transform.dispose();
-    super.dispose();
-  }
-
-  Matrix4 _targetMatrix() {
-    final viewport = _viewport;
-    final aspect = widget.aspectRatio;
-    if (viewport == null || aspect == null || viewport.isEmpty) return Matrix4.identity();
-    return matrixForRect(widget.target, viewport, aspect);
-  }
-
-  void _animate() {
-    _tween = Matrix4Tween(begin: _transform.value, end: _targetMatrix());
-    _anim.forward(from: 0);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final size = constraints.biggest;
-        if (_viewport != size) {
-          _viewport = size;
-          // Tela girou ou mudou de tamanho: reenquadra sem animação.
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _transform.value = _targetMatrix();
-          });
-        }
-        final aspect = widget.aspectRatio;
-        final popup = widget.popup;
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            InteractiveViewer(
-              transformationController: _transform,
-              panEnabled: false,
-              scaleEnabled: false,
-              minScale: 1,
-              maxScale: 8,
-              child: SizedBox.expand(
-                child: Image(image: widget.image, fit: BoxFit.contain, filterQuality: FilterQuality.medium, gaplessPlayback: true),
-              ),
-            ),
-            // Escurece a página por trás do destaque.
-            IgnorePointer(
-              child: AnimatedOpacity(
-                opacity: popup == null ? 0 : 1,
-                duration: const Duration(milliseconds: 220),
-                child: const ColoredBox(color: Color(0x66000000)),
-              ),
-            ),
-            if (popup != null && aspect != null)
-              TextPopup(
-                key: ValueKey(popup.toJson().join(',')),
-                image: widget.image,
-                viewport: size,
-                aspectRatio: aspect,
-                region: popup,
-                padding: MediaQuery.paddingOf(context),
-              ),
-          ],
+    if (layout == null) return const SizedBox.shrink();
+    return AnimatedBuilder(
+      animation: _guide,
+      builder: (context, _) {
+        final from = _targetAt(_page, _step);
+        final to = _toStep == null ? null : _targetAt(_page, _toStep!);
+        if (from == null && to == null) return const SizedBox.shrink();
+        return GuidedOverlay(
+          image: _image(_page),
+          aspectRatio: layout.aspectRatio,
+          from: from,
+          to: to,
+          progress: _toStep == null ? 0 : _guide.value,
         );
       },
     );
+  }
+
+  String _guidedInfo() {
+    final count = _targetsOf(_page).length;
+    final popup = _mode == GuidedMode.textPopup;
+    final noun = popup ? (count == 1 ? 'texto' : 'textos') : (count == 1 ? 'quadro' : 'quadros');
+    if (count == 0) return popup ? 'Sem texto detectado nesta página' : 'Sem quadros detectados nesta página';
+    if (_step >= 1 && _step <= count) return '${popup ? 'texto' : 'passo'} $_step de $count';
+    return '$count $noun · deslize para cima';
   }
 }
 
