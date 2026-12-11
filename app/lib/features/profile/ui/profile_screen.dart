@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/ui/glass.dart';
 import '../../library/domain/book_format.dart';
 import '../domain/achievements.dart';
 import '../domain/reading_stats.dart';
@@ -165,15 +166,14 @@ class _PeriodStatsState extends State<_PeriodStats> {
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: SegmentedButton<StatsPeriod>(
+          child: GlassSegmentedSelector<StatsPeriod>(
             segments: const [
-              ButtonSegment(value: StatsPeriod.day, label: Text('Dia')),
-              ButtonSegment(value: StatsPeriod.month, label: Text('Mês')),
-              ButtonSegment(value: StatsPeriod.year, label: Text('Ano')),
+              GlassSegment(value: StatsPeriod.day, label: 'Dia'),
+              GlassSegment(value: StatsPeriod.month, label: 'Mês'),
+              GlassSegment(value: StatsPeriod.year, label: 'Ano'),
             ],
-            selected: {_period},
-            showSelectedIcon: false,
-            onSelectionChanged: (s) => setState(() => _period = s.first),
+            selected: _period,
+            onChanged: (p) => setState(() => _period = p),
           ),
         ),
         Padding(

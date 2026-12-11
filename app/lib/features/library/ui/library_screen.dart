@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/ui/glass.dart';
 import '../../reader/reader_launcher.dart';
 import '../domain/library_item.dart';
 import '../library_controller.dart';
@@ -32,40 +33,14 @@ class LibraryScreen extends StatelessWidget {
           ),
         ],
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(120),
+          preferredSize: const Size.fromHeight(68),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: Column(
-              children: [
-                SearchBar(
-                  hintText: 'Buscar por título ou autor',
-                  leading: const Icon(Icons.search),
-                  onChanged: controller.setQuery,
-                  elevation: const WidgetStatePropertyAll(0),
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: SegmentedButton<LibraryFilter>(
-                    segments: const [
-                      ButtonSegment(value: LibraryFilter.all, label: Text('Todos')),
-                      ButtonSegment(
-                        value: LibraryFilter.books,
-                        label: Text('Livros'),
-                        icon: Icon(Icons.menu_book_outlined),
-                      ),
-                      ButtonSegment(
-                        value: LibraryFilter.comics,
-                        label: Text('Quadrinhos'),
-                        icon: Icon(Icons.auto_stories_outlined),
-                      ),
-                    ],
-                    selected: {controller.filter},
-                    showSelectedIcon: false,
-                    onSelectionChanged: (s) => controller.setFilter(s.first),
-                  ),
-                ),
-              ],
+            child: SearchBar(
+              hintText: 'Buscar por título ou autor',
+              leading: const Icon(Icons.search),
+              onChanged: controller.setQuery,
+              elevation: const WidgetStatePropertyAll(0),
             ),
           ),
         ),
@@ -81,10 +56,29 @@ class LibraryScreen extends StatelessWidget {
           label: Text(controller.importing ? 'Importando…' : 'Importar'),
         ),
       ),
-      body: _SwipeBetweenFilters(
-        filter: controller.filter,
-        onChanged: controller.setFilter,
-        child: _body(context, controller, items),
+      // O seletor flutua em vidro por cima da grade, que rola por trás dele.
+      body: Stack(
+        children: [
+          _SwipeBetweenFilters(
+            filter: controller.filter,
+            onChanged: controller.setFilter,
+            child: _body(context, controller, items),
+          ),
+          Positioned(
+            left: 16,
+            right: 16,
+            top: 12,
+            child: GlassSegmentedSelector<LibraryFilter>(
+              segments: const [
+                GlassSegment(value: LibraryFilter.all, label: 'Todos'),
+                GlassSegment(value: LibraryFilter.books, label: 'Livros'),
+                GlassSegment(value: LibraryFilter.comics, label: 'Quadrinhos'),
+              ],
+              selected: controller.filter,
+              onChanged: controller.setFilter,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -95,7 +89,7 @@ class LibraryScreen extends StatelessWidget {
         (_, 0, _) => const _EmptyLibrary(),
         (_, _, 0) => const Center(child: Text('Nada encontrado com esses filtros.')),
         _ => GridView.builder(
-            padding: EdgeInsets.fromLTRB(20, 20, 20, 96 + MediaQuery.paddingOf(context).bottom),
+            padding: EdgeInsets.fromLTRB(20, GlassSurface.selectorBand + 8, 20, 96 + MediaQuery.paddingOf(context).bottom),
             gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
               maxCrossAxisExtent: 180,
               childAspectRatio: 0.5,

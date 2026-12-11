@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/backend_client.dart';
+import '../../../core/ui/glass.dart';
 import '../data/catalog_api.dart';
 import '../data/catalog_models.dart';
 import 'catalog_cover.dart';
@@ -80,45 +81,21 @@ class _CatalogScreenState extends State<CatalogScreen> {
       appBar: AppBar(
         title: const Text('Catálogo'),
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(120),
+          preferredSize: const Size.fromHeight(68),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: Column(
-              children: [
-                SearchBar(
-                  controller: _query,
-                  hintText: 'Título, autor ou série',
-                  leading: const Icon(Icons.search),
-                  elevation: const WidgetStatePropertyAll(0),
-                  textInputAction: TextInputAction.search,
-                  onSubmitted: (_) => _search(),
-                  trailing: [
-                    IconButton(
-                      tooltip: 'Buscar',
-                      onPressed: _loading ? null : _search,
-                      icon: const Icon(Icons.arrow_forward),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: SegmentedButton<CatalogKind>(
-                    segments: const [
-                      ButtonSegment(value: CatalogKind.book, label: Text('Livros'), icon: Icon(Icons.menu_book_outlined)),
-                      ButtonSegment(
-                        value: CatalogKind.comic,
-                        label: Text('Quadrinhos'),
-                        icon: Icon(Icons.auto_stories_outlined),
-                      ),
-                    ],
-                    selected: {_kind},
-                    showSelectedIcon: false,
-                    onSelectionChanged: (s) {
-                      setState(() => _kind = s.first);
-                      _search();
-                    },
-                  ),
+            child: SearchBar(
+              controller: _query,
+              hintText: 'Título, autor ou série',
+              leading: const Icon(Icons.search),
+              elevation: const WidgetStatePropertyAll(0),
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => _search(),
+              trailing: [
+                IconButton(
+                  tooltip: 'Buscar',
+                  onPressed: _loading ? null : _search,
+                  icon: const Icon(Icons.arrow_forward),
                 ),
               ],
             ),
@@ -133,7 +110,29 @@ class _CatalogScreenState extends State<CatalogScreen> {
               leading: const Icon(Icons.info_outline),
               actions: const [SizedBox.shrink()],
             ),
-          Expanded(child: _results()),
+          Expanded(
+            child: Stack(
+              children: [
+                Positioned.fill(child: _results()),
+                Positioned(
+                  left: 16,
+                  right: 16,
+                  top: 12,
+                  child: GlassSegmentedSelector<CatalogKind>(
+                    segments: const [
+                      GlassSegment(value: CatalogKind.book, label: 'Livros'),
+                      GlassSegment(value: CatalogKind.comic, label: 'Quadrinhos'),
+                    ],
+                    selected: _kind,
+                    onChanged: (kind) {
+                      setState(() => _kind = kind);
+                      _search();
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -154,7 +153,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
     }
     return GridView.builder(
       controller: _scroll,
-      padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.paddingOf(context).bottom),
+      padding: EdgeInsets.fromLTRB(16, GlassSurface.selectorBand + 4, 16, 16 + MediaQuery.paddingOf(context).bottom),
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: 180,
         childAspectRatio: 0.5,
