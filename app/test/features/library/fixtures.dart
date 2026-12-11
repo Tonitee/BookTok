@@ -18,7 +18,13 @@ File writeZip(Directory dir, String name, Map<String, List<int>> entries) {
   return file;
 }
 
-File writeEpub(Directory dir, String name, {String title = 'Dom Casmurro', String author = 'Machado de Assis'}) {
+File writeEpub(
+  Directory dir,
+  String name, {
+  String title = 'Dom Casmurro',
+  String author = 'Machado de Assis',
+  String chapter1Extra = '',
+}) {
   return writeZip(dir, name, {
     'mimetype': utf8.encode('application/epub+zip'),
     'META-INF/container.xml': utf8.encode('''<?xml version="1.0"?>
@@ -54,7 +60,7 @@ File writeEpub(Directory dir, String name, {String title = 'Dom Casmurro', Strin
 </ncx>'''),
     'OEBPS/text/cap1.xhtml': utf8.encode('''<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml"><head><title>I</title></head>
-<body><h1>Do título</h1><p>Uma noite destas…</p><img src="../images/capa.png"/><a href="cap2.xhtml#fim">ir</a><p id="s1">Seção</p></body></html>'''),
+<body><h1>Do título</h1><p>Uma noite destas…</p><img src="../images/capa.png"/><a href="cap2.xhtml#fim">ir</a><p id="s1">Seção</p>$chapter1Extra</body></html>'''),
     'OEBPS/text/cap2.xhtml': utf8.encode('''<html><body><p id="fim">Fim.</p></body></html>'''),
     'OEBPS/images/capa.png': tinyPng,
   });

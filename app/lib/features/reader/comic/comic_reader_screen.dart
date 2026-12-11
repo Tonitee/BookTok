@@ -13,6 +13,7 @@ import '../../library/domain/book_format.dart';
 import '../../library/domain/library_item.dart';
 import '../../library/domain/reading_progress.dart';
 import '../../library/library_controller.dart';
+import '../widgets/reader_overlay.dart';
 import 'comic_archive.dart';
 import 'guided/guided_math.dart';
 import 'guided/guided_steps.dart';
@@ -275,58 +276,58 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
     final rtl = settings.comicRightToLeft;
     final archive = _archive;
 
-    return Scaffold(
+    return ReaderOverlay(
+      visible: _chrome || archive == null,
+      title: _item.title,
       backgroundColor: Colors.black,
-      extendBodyBehindAppBar: true,
-      extendBody: true,
-      appBar: _chrome || archive == null
-          ? AppBar(
-              backgroundColor: Colors.black54,
-              foregroundColor: Colors.white,
-              title: Text(_item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-              actions: [
-                if (archive != null)
-                  IconButton(
-                    tooltip: settings.comicGuided ? 'Desligar leitura guiada' : 'Leitura guiada (quadro a quadro)',
-                    isSelected: settings.comicGuided,
-                    icon: const Icon(Icons.center_focus_weak),
-                    selectedIcon: const Icon(Icons.center_focus_strong),
-                    onPressed: _toggleGuided,
-                  ),
-                if (archive != null && settings.comicGuided)
-                  PopupMenuButton<bool>(
-                    tooltip: 'O que aproximar',
-                    icon: const Icon(Icons.tune),
-                    initialValue: settings.guidedBalloons,
-                    onSelected: (v) {
-                      settings.setGuidedBalloons(v);
-                      setState(() => _step = 0);
-                    },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: false, child: Text('Só quadros')),
-                      PopupMenuItem(value: true, child: Text('Quadros e balões')),
-                    ],
-                  ),
-                if (archive != null)
-                  IconButton(
-                    tooltip: rtl ? 'Direita para a esquerda' : 'Esquerda para a direita',
-                    icon: Icon(rtl ? Icons.format_textdirection_r_to_l : Icons.format_textdirection_l_to_r),
-                    onPressed: () {
-                      settings.setComicRightToLeft(!rtl);
-                      setState(() => _step = 0);
-                      _analyzeAround(_page);
-                    },
-                  ),
+      progress: archive == null
+          ? null
+          : ReaderPageLine(
+              value: _page,
+              count: archive.pageCount,
+              rightToLeft: rtl,
+              onSeek: (v) => _goTo(v, animate: false),
+            ),
+      actions: [
+        if (archive != null) ...[
+          IconButton(
+            tooltip: settings.comicGuided ? 'Desligar leitura guiada' : 'Leitura guiada (quadro a quadro)',
+            isSelected: settings.comicGuided,
+            icon: const Icon(Icons.center_focus_weak),
+            selectedIcon: const Icon(Icons.center_focus_strong),
+            onPressed: _toggleGuided,
+          ),
+          if (settings.comicGuided)
+            PopupMenuButton<bool>(
+              tooltip: 'O que aproximar',
+              icon: const Icon(Icons.tune),
+              initialValue: settings.guidedBalloons,
+              onSelected: (v) {
+                settings.setGuidedBalloons(v);
+                setState(() => _step = 0);
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: false, child: Text('Só quadros')),
+                PopupMenuItem(value: true, child: Text('Quadros e balões')),
               ],
-            )
-          : null,
-      body: Focus(
+            ),
+          IconButton(
+            tooltip: rtl ? 'Direita para a esquerda' : 'Esquerda para a direita',
+            icon: Icon(rtl ? Icons.format_textdirection_r_to_l : Icons.format_textdirection_l_to_r),
+            onPressed: () {
+              settings.setComicRightToLeft(!rtl);
+              setState(() => _step = 0);
+              _analyzeAround(_page);
+            },
+          ),
+        ],
+      ],
+      child: Focus(
         focusNode: _focus,
         autofocus: true,
         onKeyEvent: _onKey,
         child: _buildBody(archive, rtl, settings.comicGuided),
       ),
-      bottomNavigationBar: _chrome && archive != null ? _bottomBar(archive, rtl) : null,
     );
   }
 
@@ -384,10 +385,10 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
               },
             ),
             if (guided && _layoutOf(_page) == null)
-              const Positioned(
+              Positioned(
                 right: 16,
-                bottom: 16,
-                child: _Badge(text: 'Analisando quadros…', busy: true),
+                bottom: MediaQuery.paddingOf(context).bottom + (_chrome ? 96 : 16),
+                child: const _Badge(text: 'Analisando quadros…', busy: true),
               )
             else if (guided && _chrome)
               Positioned(
@@ -408,31 +409,6 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
     return panels == 0
         ? 'Sem quadros detectados nesta página'
         : '$panels quadros · passo ${_step + 1} de $steps';
-  }
-
-  Widget _bottomBar(ComicArchive archive, bool rtl) {
-    return BottomAppBar(
-      color: Colors.black54,
-      child: Row(
-        children: [
-          Text('${_page + 1}/${archive.pageCount}', style: const TextStyle(color: Colors.white)),
-          Expanded(
-            child: archive.pageCount > 1
-                ? Directionality(
-                    textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
-                    child: Slider(
-                      value: _page.toDouble(),
-                      max: (archive.pageCount - 1).toDouble(),
-                      divisions: archive.pageCount - 1,
-                      label: '${_page + 1}',
-                      onChanged: (v) => _goTo(v.round(), animate: false),
-                    ),
-                  )
-                : const SizedBox.shrink(),
-          ),
-        ],
-      ),
-    );
   }
 }
 

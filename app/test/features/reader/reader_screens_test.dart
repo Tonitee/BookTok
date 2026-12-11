@@ -7,6 +7,7 @@ import 'package:booktok/features/library/domain/library_item.dart';
 import 'package:booktok/features/library/library_controller.dart';
 import 'package:booktok/features/reader/comic/comic_reader_screen.dart';
 import 'package:booktok/features/reader/epub/epub_reader_screen.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
@@ -69,18 +70,74 @@ void main() {
     await settleIo(tester);
     await tester.pump(const Duration(milliseconds: 500));
 
-    expect(find.text('1/2'), findsOneWidget);
+    expect(find.text('Capítulo 1 de 2'), findsOneWidget);
     expect(find.textContaining('Uma noite destas', findRichText: true), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Próximo capítulo'));
+    // Toque na borda direita vira a página (aqui, o capítulo cabe numa só).
+    final size = tester.getSize(find.byType(EpubReaderScreen));
+    await tester.tapAt(Offset(size.width - 10, size.height / 2));
     await tester.pump(const Duration(milliseconds: 500));
     await settleIo(tester);
-    expect(find.text('2/2'), findsOneWidget);
+    expect(find.text('Capítulo 2 de 2'), findsOneWidget);
     expect(find.textContaining('Fim.', findRichText: true), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
     await waitFor(tester, () => library.visibleItems.single.progress?.position == 1);
     expect(library.visibleItems.single.progress?.position, 1);
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('EPUB em páginas: só o que cabe na tela, virando entre capítulos', (tester) async {
+    final long = List.generate(60, (i) => '<p>Parágrafo $i de um capítulo bem comprido, para ocupar várias telas.</p>').join();
+    final item = await import(tester, writeEpub(sources, 'longo.epub', chapter1Extra: long));
+    await tester.pumpWidget(host(EpubReaderScreen(item: item, filePath: library.fileFor(item).path)));
+    await settleIo(tester);
+    await tester.pump(const Duration(milliseconds: 500));
+
+    String footer() => tester.widget<Text>(find.textContaining(RegExp(r'^\d+ de \d+$'))).data!;
+    final total = int.parse(footer().split(' de ').last);
+    expect(total, greaterThan(2));
+    expect(footer(), '1 de $total');
+
+    final size = tester.getSize(find.byType(EpubReaderScreen));
+    final right = Offset(size.width - 10, size.height / 2);
+    final left = Offset(10, size.height / 2);
+
+    await tester.tapAt(right);
+    await tester.pump();
+    expect(footer(), '2 de $total');
+
+    // Nenhuma linha visível fica cortada: tudo o que aparece cabe na janela.
+    final clip = tester.renderObject<RenderClipRect>(
+      find.descendant(of: find.byType(EpubReaderScreen), matching: find.byType(ClipRect)).first,
+    );
+    final window = MatrixUtils.transformRect(clip.getTransformTo(null), clip.clipper!.getClip(clip.size));
+    for (final p in tester.renderObjectList<RenderParagraph>(find.textContaining('Parágrafo', findRichText: true))) {
+      final r = MatrixUtils.transformRect(p.getTransformTo(null), Offset.zero & p.size);
+      if (r.overlaps(window)) {
+        expect(r.top, greaterThanOrEqualTo(window.top - 1), reason: 'linha cortada em cima');
+        expect(r.bottom, lessThanOrEqualTo(window.bottom + 1), reason: 'linha cortada embaixo');
+      }
+    }
+
+    // Deslizar também vira; voltando do capítulo 2 cai na última página do 1.
+    await tester.fling(find.byType(EpubReaderScreen), const Offset(-300, 0), 1000);
+    await tester.pump();
+    expect(footer(), '3 de $total');
+    for (var i = 3; i <= total; i++) {
+      await tester.tapAt(right);
+      await tester.pump();
+    }
+    await settleIo(tester);
+    expect(find.text('Capítulo 2 de 2'), findsOneWidget);
+    await tester.tapAt(left);
+    await tester.pump();
+    await settleIo(tester);
+    expect(find.text('Capítulo 1 de 2'), findsOneWidget);
+    expect(footer(), '$total de $total');
+
+    await tester.pumpWidget(const SizedBox());
+    await settleIo(tester);
     await tester.pump(const Duration(seconds: 3));
   });
 

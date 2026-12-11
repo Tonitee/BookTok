@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/services.dart';
 import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -8,7 +10,9 @@ import '../../../core/app_settings.dart';
 import '../../library/domain/library_item.dart';
 import '../../library/domain/reading_progress.dart';
 import '../../library/library_controller.dart';
+import '../widgets/reader_overlay.dart';
 import 'epub_document.dart';
+import 'pagination.dart';
 
 class EpubReaderScreen extends StatefulWidget {
   const EpubReaderScreen({super.key, required this.item, required this.filePath});
@@ -23,6 +27,8 @@ class EpubReaderScreen extends StatefulWidget {
 class _EpubReaderScreenState extends State<EpubReaderScreen> {
   final _scroll = ScrollController();
   final _htmlKey = GlobalKey<HtmlWidgetState>();
+  final _contentKey = GlobalKey();
+  final _focus = FocusNode();
   late final LibraryController _library;
 
   EpubDocument? _doc;
@@ -31,15 +37,22 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
   bool _chrome = true;
   Timer? _saveDebounce;
 
-  /// Posição a restaurar depois que o capítulo terminar de renderizar.
-  double? _pendingOffset;
+  // Paginação do capítulo atual: início (em pixels) de cada página.
+  List<double> _starts = const [0];
+  double _contentHeight = 0;
+  double _pageHeight = 0;
+  int _page = 0;
+  bool _measureScheduled = false;
+
+  /// Para onde ir assim que o capítulo for medido.
+  double? _pendingFraction;
   String? _pendingAnchor;
+  bool _pendingLast = false;
 
   @override
   void initState() {
     super.initState();
     _library = context.read<LibraryController>();
-    _scroll.addListener(_onScroll);
     _open();
   }
 
@@ -51,10 +64,9 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
         _doc = doc;
         if (progress != null && progress.total == doc.chapterCount) {
           _chapter = progress.position.clamp(0, doc.chapterCount - 1);
-          _pendingOffset = progress.offset;
+          _pendingFraction = progress.offset;
         }
       });
-      _restorePosition();
     } catch (e) {
       setState(() => _error = e);
     }
@@ -65,68 +77,118 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
     _saveDebounce?.cancel();
     _saveProgress();
     _scroll.dispose();
+    _focus.dispose();
     super.dispose();
-  }
-
-  double get _offsetFraction {
-    if (!_scroll.hasClients) return 0;
-    final max = _scroll.position.maxScrollExtent;
-    return max <= 0 ? 1 : (_scroll.offset / max).clamp(0, 1);
-  }
-
-  void _onScroll() {
-    _saveDebounce?.cancel();
-    _saveDebounce = Timer(const Duration(seconds: 1), _saveProgress);
   }
 
   void _saveProgress() {
     final doc = _doc;
     if (doc == null) return;
+    final fraction = _contentHeight <= 0 ? 0.0 : (_starts[_page] / _contentHeight).clamp(0.0, 1.0);
     _library.saveProgress(
       widget.item,
-      ReadingProgress(position: _chapter, total: doc.chapterCount, offset: _offsetFraction, updatedAt: DateTime.now()),
+      ReadingProgress(position: _chapter, total: doc.chapterCount, offset: fraction, updatedAt: DateTime.now()),
     );
   }
 
-  /// O HTML pode ser montado de forma assíncrona, então tenta por alguns
-  /// quadros até o conteúdo ter altura.
-  Future<void> _restorePosition() async {
-    for (var i = 0; i < 20 && mounted; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-      if (!_scroll.hasClients) continue;
-      final anchor = _pendingAnchor;
-      if (anchor != null) {
-        final found = await _htmlKey.currentState?.scrollToAnchor(anchor) ?? false;
-        if (found) {
-          _pendingAnchor = null;
-          return;
-        }
-        continue;
-      }
-      final offset = _pendingOffset;
-      if (offset == null) return;
-      final max = _scroll.position.maxScrollExtent;
-      if (max > 0 || i > 5) {
-        _scroll.jumpTo(max * offset);
-        _pendingOffset = null;
-        return;
-      }
-    }
-    _pendingAnchor = null;
-    _pendingOffset = null;
+  void _scheduleSave() {
+    _saveDebounce?.cancel();
+    _saveDebounce = Timer(const Duration(milliseconds: 800), _saveProgress);
   }
 
-  void _goToChapter(int index, {double offset = 0, String? anchor}) {
+  // ---------- Paginação ----------
+
+  void _scheduleMeasure() {
+    if (_measureScheduled) return;
+    _measureScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _measureScheduled = false;
+      if (mounted) _measure();
+    });
+  }
+
+  /// Mede o capítulo renderizado e recalcula as páginas, mantendo o leitor
+  /// no mesmo trecho (ou indo para a posição pendente).
+  void _measure() {
+    final box = _contentKey.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize || _pageHeight <= 0) return;
+    final height = box.size.height;
+    final starts = pageStarts(collectSpans(box), height, _pageHeight);
+
+    int page;
+    if (height <= 0) {
+      page = 0;
+    } else if (_pendingLast) {
+      page = starts.length - 1;
+      _pendingLast = false;
+    } else if (_pendingFraction != null) {
+      page = pageAt(starts, _pendingFraction! * height);
+      _pendingFraction = null;
+    } else {
+      page = pageAt(starts, _scroll.hasClients ? _scroll.offset : 0);
+    }
+
+    final changed = !listEquals(starts, _starts) || page != _page || height != _contentHeight;
+    _contentHeight = height;
+    if (changed) setState(() => _starts = starts);
+    _showPage(page);
+
+    final anchor = _pendingAnchor;
+    if (anchor != null && height > 0) {
+      _pendingAnchor = null;
+      _goToAnchor(anchor);
+    }
+  }
+
+  Future<void> _goToAnchor(String anchor) async {
+    final found = await _htmlKey.currentState?.scrollToAnchor(anchor) ?? false;
+    if (!found || !mounted || !_scroll.hasClients) return;
+    _showPage(pageAt(_starts, _scroll.offset));
+  }
+
+  void _showPage(int page) {
+    page = page.clamp(0, _starts.length - 1);
+    if (page != _page) setState(() => _page = page);
+    if (_scroll.hasClients && _scroll.offset != _starts[page]) _scroll.jumpTo(_starts[page]);
+  }
+
+  void _goToPage(int page) {
+    _showPage(page);
+    _scheduleSave();
+  }
+
+  void _next() {
+    final doc = _doc;
+    if (doc == null) return;
+    if (_page < _starts.length - 1) {
+      _goToPage(_page + 1);
+    } else if (_chapter < doc.chapterCount - 1) {
+      _goToChapter(_chapter + 1);
+    }
+  }
+
+  void _previous() {
+    if (_doc == null) return;
+    if (_page > 0) {
+      _goToPage(_page - 1);
+    } else if (_chapter > 0) {
+      _goToChapter(_chapter - 1, last: true);
+    }
+  }
+
+  void _goToChapter(int index, {String? anchor, bool last = false}) {
     final doc = _doc!;
     if (index < 0 || index >= doc.chapterCount) return;
     setState(() {
       _chapter = index;
-      _pendingOffset = offset;
+      _page = 0;
+      _starts = const [0];
+      _pendingFraction = null;
       _pendingAnchor = anchor;
+      _pendingLast = last;
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
-    _restorePosition();
-    _saveProgress();
+    _scheduleSave();
   }
 
   void _goToHref(String href) {
@@ -134,13 +196,51 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
     final index = doc.chapterIndexOf(href);
     if (index == null) return;
     final anchor = href.contains('#') ? href.substring(href.indexOf('#') + 1) : null;
-    _goToChapter(index, anchor: anchor);
+    if (index == _chapter && anchor != null) {
+      _goToAnchor(anchor);
+    } else {
+      _goToChapter(index, anchor: anchor);
+    }
   }
 
   bool _onTapUrl(String url) {
     if (url.contains('://') || url.startsWith('mailto:')) return false;
     _goToHref(_doc!.resolveLink(_chapter, url));
     return true;
+  }
+
+  /// Bordas viram a página; o meio mostra/esconde os controles.
+  void _onTapUp(TapUpDetails details, double width) {
+    final x = details.localPosition.dx / width;
+    if (x < 0.3) {
+      _previous();
+    } else if (x > 0.7) {
+      _next();
+    } else {
+      setState(() => _chrome = !_chrome);
+    }
+  }
+
+  void _onSwipe(DragEndDetails details) {
+    final v = details.primaryVelocity ?? 0;
+    if (v < -200) _next();
+    if (v > 200) _previous();
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    switch (event.logicalKey) {
+      case LogicalKeyboardKey.arrowRight:
+      case LogicalKeyboardKey.pageDown:
+      case LogicalKeyboardKey.space:
+        _next();
+      case LogicalKeyboardKey.arrowLeft:
+      case LogicalKeyboardKey.pageUp:
+        _previous();
+      default:
+        return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
   }
 
   @override
@@ -151,106 +251,125 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
 
     return Theme(
       data: Theme.of(context).copyWith(scaffoldBackgroundColor: colors.background),
-      child: Scaffold(
-        appBar: _chrome
-            ? AppBar(
-                backgroundColor: colors.bar,
-                foregroundColor: colors.text,
-                title: Text(widget.item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                actions: [
-                  if (doc != null && doc.toc.isNotEmpty)
-                    IconButton(tooltip: 'Sumário', icon: const Icon(Icons.toc), onPressed: () => _showToc(doc)),
-                  IconButton(tooltip: 'Aparência', icon: const Icon(Icons.text_fields), onPressed: _showAppearance),
-                ],
-              )
-            : null,
-        body: switch ((doc, _error)) {
+      child: ReaderOverlay(
+        visible: _chrome,
+        title: widget.item.title,
+        backgroundColor: colors.background,
+        style: ReaderOverlayStyle(background: colors.bar.withValues(alpha: 0.6), foreground: colors.text),
+        progress: doc == null
+            ? null
+            : ReaderPageLine(value: _page, count: _starts.length, semanticLabel: 'Página do capítulo', onSeek: _goToPage),
+        actions: [
+          if (doc != null && doc.toc.isNotEmpty)
+            IconButton(tooltip: 'Sumário', icon: const Icon(Icons.toc), onPressed: () => _showToc(doc)),
+          IconButton(tooltip: 'Aparência', icon: const Icon(Icons.text_fields), onPressed: _showAppearance),
+        ],
+        child: switch ((doc, _error)) {
           (_, final Object e) => Center(child: Text('Não foi possível abrir o EPUB.\n$e', textAlign: TextAlign.center)),
           (null, _) => const Center(child: CircularProgressIndicator()),
-          (final EpubDocument d, _) => GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onTap: () => setState(() => _chrome = !_chrome),
-            child: SafeArea(
-              child: Scrollbar(
-                controller: _scroll,
-                child: SingleChildScrollView(
-                  controller: _scroll,
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 720),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          HtmlWidget(
-                            d.chapterHtml(_chapter),
-                            key: _htmlKey,
-                            textStyle: TextStyle(fontSize: 18 * settings.fontScale, height: 1.6, color: colors.text),
-                            onTapUrl: _onTapUrl,
-                          ),
-                          const SizedBox(height: 32),
-                          if (_chapter < d.chapterCount - 1)
-                            Center(
-                              child: OutlinedButton.icon(
-                                onPressed: () => _goToChapter(_chapter + 1),
-                                icon: const Icon(Icons.navigate_next),
-                                label: const Text('Próximo capítulo'),
+          (final EpubDocument d, _) => Focus(
+            focusNode: _focus,
+            autofocus: true,
+            onKeyEvent: _onKey,
+            child: _pages(d, settings, colors),
+          ),
+        },
+      ),
+    );
+  }
+
+  Widget _pages(EpubDocument doc, AppSettings settings, _ReaderColors colors) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final insets = MediaQuery.paddingOf(context);
+        final top = insets.top + 32;
+        final bottom = insets.bottom + 40;
+        final pageHeight = constraints.maxHeight - top - bottom;
+        if (pageHeight != _pageHeight) _pageHeight = pageHeight;
+        _scheduleMeasure();
+
+        final start = _starts[_page.clamp(0, _starts.length - 1)];
+        final visible = _page + 1 < _starts.length ? _starts[_page + 1] - start : pageHeight;
+        final muted = colors.text.withValues(alpha: 0.5);
+
+        return GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onTapUp: (d) => _onTapUp(d, constraints.maxWidth),
+          onHorizontalDragEnd: _onSwipe,
+          child: Stack(
+            children: [
+              Positioned(
+                top: top,
+                left: 0,
+                right: 0,
+                height: pageHeight > 0 ? pageHeight : 0,
+                child: ClipRect(
+                  clipper: _TopClipper(visible),
+                  child: NotificationListener<SizeChangedLayoutNotification>(
+                    onNotification: (_) {
+                      _scheduleMeasure();
+                      return true;
+                    },
+                    child: SingleChildScrollView(
+                      controller: _scroll,
+                      physics: const NeverScrollableScrollPhysics(),
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 720),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              SizeChangedLayoutNotifier(
+                                child: KeyedSubtree(
+                                  key: _contentKey,
+                                  child: HtmlWidget(
+                                    doc.chapterHtml(_chapter),
+                                    key: _htmlKey,
+                                    textStyle: TextStyle(
+                                      fontSize: 18 * settings.fontScale,
+                                      height: 1.6,
+                                      color: colors.text,
+                                    ),
+                                    onTapUrl: _onTapUrl,
+                                  ),
+                                ),
                               ),
-                            )
-                          else
-                            Center(
-                              child: Text('Fim', style: TextStyle(color: colors.text)),
-                            ),
-                          const SizedBox(height: 48),
-                        ],
+                              // Folga para a última página poder ir ao topo.
+                              SizedBox(height: pageHeight > 0 ? pageHeight : 0),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ),
-        },
-        bottomNavigationBar: _chrome && doc != null ? _bottomBar(doc, colors) : null,
-      ),
-    );
-  }
-
-  Widget _bottomBar(EpubDocument doc, _ReaderColors colors) {
-    return BottomAppBar(
-      color: colors.bar,
-      child: IconTheme.merge(
-        data: IconThemeData(color: colors.text),
-        child: DefaultTextStyle.merge(
-          style: TextStyle(color: colors.text),
-          child: Row(
-            children: [
-              IconButton(
-                tooltip: 'Capítulo anterior',
-                onPressed: _chapter > 0 ? () => _goToChapter(_chapter - 1) : null,
-                icon: const Icon(Icons.chevron_left),
-              ),
-              Expanded(
-                child: doc.chapterCount > 1
-                    ? Slider(
-                        value: _chapter.toDouble(),
-                        max: (doc.chapterCount - 1).toDouble(),
-                        divisions: doc.chapterCount - 1,
-                        label: 'Capítulo ${_chapter + 1}',
-                        onChanged: (v) => _goToChapter(v.round()),
-                      )
-                    : const SizedBox.shrink(),
-              ),
-              Text('${_chapter + 1}/${doc.chapterCount}'),
-              IconButton(
-                tooltip: 'Próximo capítulo',
-                onPressed: _chapter < doc.chapterCount - 1 ? () => _goToChapter(_chapter + 1) : null,
-                icon: const Icon(Icons.chevron_right),
+              Positioned(
+                left: 24,
+                right: 24,
+                bottom: insets.bottom + 12,
+                child: DefaultTextStyle.merge(
+                  style: TextStyle(color: muted, fontSize: 12, fontFeatures: const [FontFeature.tabularFigures()]),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Capítulo ${_chapter + 1} de ${doc.chapterCount}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      Text('${_page + 1} de ${_starts.length}'),
+                    ],
+                  ),
+                ),
               ),
             ],
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -348,4 +467,18 @@ class _ReaderColors {
     ReaderTheme.sepia => const _ReaderColors(Color(0xFFF4ECD8), Color(0xFFEADFC6), Color(0xFF5B4636)),
     ReaderTheme.dark => const _ReaderColors(Color(0xFF121212), Color(0xFF1E1E1E), Color(0xFFE0E0E0)),
   };
+}
+
+/// Mostra só a parte de cima, até [height]: esconde a linha que já é da
+/// próxima página.
+class _TopClipper extends CustomClipper<Rect> {
+  const _TopClipper(this.height);
+
+  final double height;
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTWH(0, 0, size.width, height.clamp(0, size.height));
+
+  @override
+  bool shouldReclip(_TopClipper old) => old.height != height;
 }
