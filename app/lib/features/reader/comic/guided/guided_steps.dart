@@ -43,3 +43,27 @@ List<GuidedStep> guidedSteps(PageLayout layout, GuidedMode mode) {
   }
   return steps;
 }
+
+/// Para onde vai um swipe vertical da leitura guiada.
+///
+/// Numa página com [count] alvos (textos ou quadros), a posição [step] vai de
+/// 0 a `count + 1`: 0 é a página limpa antes do primeiro alvo, 1 a [count] são
+/// os alvos e `count + 1` é a página limpa depois do último. Assim, ao acabar
+/// os alvos (indo ou voltando) sempre há um swipe que mostra só a página, e o
+/// swipe seguinte passa para a página vizinha.
+///
+/// Retorna `pageDelta` 0 com o novo `step`, ou ±1 quando o swipe troca de
+/// página (aí quem chega usa [guidedLanding]).
+({int pageDelta, int step}) guidedMove({required int step, required int count, required bool forward}) {
+  if (forward) {
+    if (count == 0 || step >= count + 1) return (pageDelta: 1, step: 0);
+    return (pageDelta: 0, step: step + 1);
+  }
+  if (count == 0 || step <= 0) return (pageDelta: -1, step: 0);
+  if (step > count) return (pageDelta: 0, step: count);
+  return (pageDelta: 0, step: step - 1);
+}
+
+/// Posição ao chegar numa página pela leitura guiada: indo para a frente,
+/// o primeiro alvo; voltando, o último (ou a página limpa, se não há alvos).
+int guidedLanding({required int count, required bool forward}) => count == 0 ? 0 : (forward ? 1 : count);
