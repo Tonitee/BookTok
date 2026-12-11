@@ -46,6 +46,22 @@ class ProfileController extends ChangeNotifier {
 
   int get streak => _stats.currentStreak(clock());
 
+  /// Domingo da semana atual.
+  DateTime get weekStart => weekStartOf(clock());
+
+  /// Itens lidos nesta semana, do mais recente para o mais antigo.
+  List<ItemReadingTime> get readThisWeek {
+    final start = weekStart;
+    return _stats.recentItems(start, DateTime(start.year, start.month, start.day + 7));
+  }
+
+  /// Progresso da meta (0 a 1) num dia. Sem meta, qualquer leitura conta como dia cumprido.
+  double goalProgressOn(DateTime day) {
+    final read = _stats.onDay(day);
+    if (dailyGoal <= Duration.zero) return read >= ReadingStats.streakMinimum ? 1 : 0;
+    return (read.inSeconds / dailyGoal.inSeconds).clamp(0, 1).toDouble();
+  }
+
   int finishedCount(ContentKind kind) =>
       library.items.where((i) => i.kind == kind && (i.progress?.finished ?? false)).length;
 
