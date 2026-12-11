@@ -13,7 +13,9 @@ import '../../library/domain/book_format.dart';
 import '../../library/domain/library_item.dart';
 import '../../library/domain/reading_progress.dart';
 import '../../library/library_controller.dart';
+import '../widgets/page_curl.dart';
 import '../widgets/reader_overlay.dart';
+import '../widgets/zoomable_page.dart';
 import 'comic_archive.dart';
 import 'guided/guided_math.dart';
 import 'guided/guided_steps.dart';
@@ -52,6 +54,7 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
   final _analyzing = <(int, bool)>{};
   int _step = 0;
   final _focus = FocusNode();
+  final _curl = GlobalKey<PageCurlState>();
 
   @override
   void initState() {
@@ -230,9 +233,17 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
   static Future<PageLayout> _detectInIsolate(Uint8List bytes, bool rtl) =>
       Isolate.run(() => const PanelDetector().analyzeImageBytes(bytes, rightToLeft: rtl));
 
+  /// Virada com a folha curvando (fora da leitura guiada).
+  bool _canTurn(bool forward) {
+    final next = _page + (forward ? 1 : -1);
+    return next >= 0 && next < (_archive?.pageCount ?? 0);
+  }
+
+  void _turnNow(bool forward) => _goTo(_page + (forward ? 1 : -1), animate: false);
+
   void _forward() {
     if (!_settings.comicGuided) {
-      _goTo(_page + 1);
+      _curl.currentState?.turn(true);
       return;
     }
     if (_step < _stepsOf(_page).length - 1) {
@@ -245,7 +256,7 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
 
   void _backward() {
     if (!_settings.comicGuided) {
-      _goTo(_page - 1);
+      _curl.currentState?.turn(false);
       return;
     }
     if (_step > 0) {
@@ -373,33 +384,52 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            PageView.builder(
-              controller: _pages,
-              reverse: rtl,
-              physics: _zoomed || guided ? const NeverScrollableScrollPhysics() : const PageScrollPhysics(),
-              itemCount: archive.pageCount,
-              onPageChanged: _onPageChanged,
-              itemBuilder: (context, index) {
-                if (guided) {
-                  final layout = _layoutOf(index);
-                  final steps = _stepsOf(index);
-                  final step = index == _page ? _step.clamp(0, steps.length - 1) : 0;
-                  return _GuidedPage(
-                    key: ValueKey(('guided', index)),
-                    image: _image(index),
-                    aspectRatio: layout?.aspectRatio,
-                    target: steps[step].view,
-                    popup: steps[step].popup,
-                  );
-                }
-                return _ZoomablePage(
-                  key: ValueKey(index),
-                  image: _image(index),
-                  onZoomChanged: (z) {
-                    if (z != _zoomed) setState(() => _zoomed = z);
+            PageCurl(
+              key: _curl,
+              enabled: !guided && !_zoomed,
+              rightToLeft: rtl,
+              canTurn: _canTurn,
+              onTurn: _turnNow,
+              child: ColoredBox(
+                color: Colors.black,
+                child: PageView.builder(
+                  controller: _pages,
+                  reverse: rtl,
+                  // Quem vira a página é o PageCurl (ou a leitura guiada).
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: archive.pageCount,
+                  onPageChanged: _onPageChanged,
+                  itemBuilder: (context, index) {
+                    if (guided) {
+                      final layout = _layoutOf(index);
+                      final steps = _stepsOf(index);
+                      final step = index == _page ? _step.clamp(0, steps.length - 1) : 0;
+                      return _GuidedPage(
+                        key: ValueKey(('guided', index)),
+                        image: _image(index),
+                        aspectRatio: layout?.aspectRatio,
+                        target: steps[step].view,
+                        popup: steps[step].popup,
+                      );
+                    }
+                    return ZoomablePage(
+                      key: ValueKey(index),
+                      onZoomChanged: (z) {
+                        if (z != _zoomed) setState(() => _zoomed = z);
+                      },
+                      child: Image(
+                        image: _image(index),
+                        fit: BoxFit.contain,
+                        filterQuality: FilterQuality.medium,
+                        gaplessPlayback: true,
+                        errorBuilder: (_, _, _) => const Center(
+                          child: Icon(Icons.broken_image_outlined, color: Colors.white54, size: 48),
+                        ),
+                      ),
+                    );
                   },
-                );
-              },
+                ),
+              ),
             ),
             if (guided && _layoutOf(_page) == null)
               Positioned(
@@ -556,78 +586,6 @@ class _Badge extends StatelessWidget {
           ),
         ),
       );
-}
-
-/// Página com pinça para zoom e toque duplo para ampliar no ponto tocado.
-class _ZoomablePage extends StatefulWidget {
-  const _ZoomablePage({super.key, required this.image, required this.onZoomChanged});
-
-  final ImageProvider image;
-  final ValueChanged<bool> onZoomChanged;
-
-  @override
-  State<_ZoomablePage> createState() => _ZoomablePageState();
-}
-
-class _ZoomablePageState extends State<_ZoomablePage> with SingleTickerProviderStateMixin {
-  final _transform = TransformationController();
-  late final AnimationController _anim =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 220))
-        ..addListener(() => _transform.value = _tween!.evaluate(_anim));
-  Matrix4Tween? _tween;
-  TapDownDetails? _doubleTapDown;
-
-  @override
-  void dispose() {
-    _anim.dispose();
-    _transform.dispose();
-    super.dispose();
-  }
-
-  bool get _isZoomed => _transform.value.getMaxScaleOnAxis() > 1.01;
-
-  void _animateTo(Matrix4 target) {
-    _tween = Matrix4Tween(begin: _transform.value, end: target);
-    _anim.forward(from: 0);
-    widget.onZoomChanged(target.getMaxScaleOnAxis() > 1.01);
-  }
-
-  void _onDoubleTap() {
-    if (_isZoomed) {
-      _animateTo(Matrix4.identity());
-      return;
-    }
-    final pos = _doubleTapDown?.localPosition ?? Offset.zero;
-    const scale = 2.5;
-    _animateTo(Matrix4.identity()
-      ..translateByDouble(-pos.dx * (scale - 1), -pos.dy * (scale - 1), 0, 1)
-      ..scaleByDouble(scale, scale, 1, 1));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onDoubleTapDown: (d) => _doubleTapDown = d,
-      onDoubleTap: _onDoubleTap,
-      child: InteractiveViewer(
-        transformationController: _transform,
-        minScale: 1,
-        maxScale: 6,
-        onInteractionEnd: (_) => widget.onZoomChanged(_isZoomed),
-        child: SizedBox.expand(
-          child: Image(
-            image: widget.image,
-            fit: BoxFit.contain,
-            filterQuality: FilterQuality.medium,
-            gaplessPlayback: true,
-            errorBuilder: (_, _, _) => const Center(
-              child: Icon(Icons.broken_image_outlined, color: Colors.white54, size: 48),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _Message extends StatelessWidget {
