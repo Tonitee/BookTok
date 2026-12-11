@@ -32,6 +32,7 @@ class ComicReaderScreen extends StatefulWidget {
 
 class _ComicReaderScreenState extends State<ComicReaderScreen> {
   late final LibraryController _library;
+  late final AppLifecycleListener _lifecycle;
   late LibraryItem _item;
   ComicArchive? _archive;
   PageController? _pages;
@@ -56,6 +57,9 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
   void initState() {
     super.initState();
     _library = context.read<LibraryController>();
+    // Sair do app (ou ele ser encerrado em segundo plano) não passa pelo
+    // dispose: grava ao esconder.
+    _lifecycle = AppLifecycleListener(onHide: _saveProgress);
     _item = widget.item;
     _open();
   }
@@ -109,6 +113,7 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
   void dispose() {
     _saveDebounce?.cancel();
     _saveProgress();
+    _lifecycle.dispose();
     _archive?.close();
     _pages?.dispose();
     _focus.dispose();
@@ -120,7 +125,12 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
     if (archive == null) return;
     _library.saveProgress(
       _item,
-      ReadingProgress(position: _page, total: archive.pageCount, updatedAt: DateTime.now()),
+      ReadingProgress(
+        position: _page,
+        total: archive.pageCount,
+        percent: (_page + 1) / archive.pageCount,
+        updatedAt: DateTime.now(),
+      ),
     );
   }
 

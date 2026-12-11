@@ -84,3 +84,67 @@ List<Span> collectSpans(RenderBox root) {
   visit(root);
   return out;
 }
+
+/// Parágrafos renderizados dentro de [root], na ordem do texto, com o
+/// tamanho do texto de cada um. Serve para marcar uma posição no capítulo
+/// pelo texto (o caractere no topo da página), que não muda quando a fonte,
+/// o tamanho da tela ou as imagens mudam a altura do conteúdo.
+List<RenderParagraph> collectParagraphs(RenderBox root) {
+  final out = <RenderParagraph>[];
+  void visit(RenderObject o) {
+    if (o is RenderParagraph) {
+      if (o.hasSize) out.add(o);
+      return;
+    }
+    o.visitChildren(visit);
+  }
+
+  visit(root);
+  return out;
+}
+
+/// Caractere do capítulo (contando o texto de todos os parágrafos em ordem)
+/// que está na altura [y] de [root], ou o primeiro depois dela. `null` se não
+/// há texto renderizado.
+int? textOffsetAt(RenderBox root, double y) {
+  final paragraphs = collectParagraphs(root);
+  if (paragraphs.isEmpty) return null;
+  var before = 0;
+  for (final p in paragraphs) {
+    final length = p.text.toPlainText().length;
+    final rect = MatrixUtils.transformRect(p.getTransformTo(root), Offset.zero & p.size);
+    if (rect.bottom > y + 1) {
+      if (rect.top >= y) return before;
+      // Um pouco abaixo de y, para cair na linha que começa ali.
+      final local = MatrixUtils.transformPoint(
+        Matrix4.tryInvert(p.getTransformTo(root)) ?? Matrix4.identity(),
+        Offset(0, y + 2),
+      );
+      final pos = p.getPositionForOffset(Offset(0, local.dy));
+      return before + pos.offset.clamp(0, length);
+    }
+    before += length;
+  }
+  return before;
+}
+
+/// Altura (em [root]) da linha onde está o caractere [offset] do capítulo.
+/// `null` se o texto renderizado ainda não chega até ele.
+double? yForTextOffset(RenderBox root, int offset) {
+  var before = 0;
+  for (final p in collectParagraphs(root)) {
+    final length = p.text.toPlainText().length;
+    if (offset < before + length) {
+      final local = offset - before;
+      final caret = p.getOffsetForCaret(TextPosition(offset: local), Rect.zero);
+      final boxes = p.getBoxesForSelection(
+        TextSelection(baseOffset: local, extentOffset: (local + 1).clamp(0, length)),
+        boxHeightStyle: BoxHeightStyle.max,
+      );
+      final top = boxes.isNotEmpty ? boxes.first.top : caret.dy;
+      return MatrixUtils.transformPoint(p.getTransformTo(root), Offset(0, top)).dy;
+    }
+    before += length;
+  }
+  return null;
+}

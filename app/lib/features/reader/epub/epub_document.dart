@@ -159,6 +159,30 @@ class EpubDocument {
     return i < 0 ? resolved : '$resolved${original.substring(i)}';
   }
 
+  List<int>? _chapterSizes;
+
+  /// Tamanho aproximado do texto de cada capítulo (sem as tags), para medir
+  /// o progresso no livro todo: um capítulo longo pesa mais que um curto.
+  List<int> get chapterSizes => _chapterSizes ??= [
+        for (final path in spine)
+          utf8
+              .decode(_files[path] ?? const [], allowMalformed: true)
+              .replaceAll(RegExp(r'<[^>]*>'), '')
+              .replaceAll(RegExp(r'\s+'), ' ')
+              .length
+              .clamp(1, 1 << 30),
+      ];
+
+  /// Progresso no livro todo (0 a 1) estando a [fraction] do capítulo [chapter].
+  double bookFraction(int chapter, double fraction) {
+    final sizes = chapterSizes;
+    if (sizes.isEmpty) return 0;
+    final total = sizes.fold<int>(0, (a, b) => a + b);
+    final before = sizes.take(chapter.clamp(0, sizes.length)).fold<int>(0, (a, b) => a + b);
+    final current = chapter < sizes.length ? sizes[chapter] : 0;
+    return ((before + current * fraction.clamp(0, 1)) / total).clamp(0, 1).toDouble();
+  }
+
   /// Índice do capítulo para um caminho (com ou sem âncora).
   int? chapterIndexOf(String href) {
     final i = spine.indexOf(href.split('#').first);
