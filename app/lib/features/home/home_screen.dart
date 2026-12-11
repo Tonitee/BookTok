@@ -35,13 +35,17 @@ class HomeScreen extends StatelessWidget {
       ),
       body: profile == null || profile.loading
           ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: EdgeInsets.only(top: 8, bottom: 96 + MediaQuery.paddingOf(context).bottom),
-              children: [
-                const WeekGoalCard(),
-                const SizedBox(height: 28),
-                WeekReadsCarousel(onOpenLibrary: onOpenLibrary),
-              ],
+          // Sem rolagem: a semana em cima e o carrossel ocupa o que sobra até o menu.
+          : Padding(
+              padding: EdgeInsets.only(top: 8, bottom: MediaQuery.paddingOf(context).bottom + 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const WeekGoalCard(),
+                  const SizedBox(height: 20),
+                  Expanded(child: WeekReadsCarousel(onOpenLibrary: onOpenLibrary)),
+                ],
+              ),
             ),
     );
   }
@@ -318,7 +322,9 @@ class WeekReadsCarousel extends StatelessWidget {
             ),
           )
         else
-          _CoverFlow(key: const Key('week-reads'), reads: reads, library: library, now: profile.clock()),
+          Expanded(
+            child: _CoverFlow(key: const Key('week-reads'), reads: reads, library: library, now: profile.clock()),
+          ),
       ],
     );
   }
@@ -373,98 +379,111 @@ class _CoverFlowState extends State<_CoverFlow> {
     final scheme = theme.colorScheme;
     final current = reads[_current.clamp(0, reads.length - 1)];
 
-    return Column(
-      children: [
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            final coverW = (width * 0.46).clamp(120.0, 240.0);
-            final coverH = coverW * 1.5;
-            final baseLeft = (width - coverW) / 2 - coverW * 0.12;
-            return SizedBox(
-              height: coverH + 28,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTapUp: (d) => _tap(d.localPosition, baseLeft, coverW, coverH, open: true),
-                onLongPressStart: (d) => _tap(d.localPosition, baseLeft, coverW, coverH, open: false),
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    AnimatedBuilder(
-                      animation: _controller,
-                      builder: (context, _) {
-                        final page = _page;
-                        // Desenha das mais distantes para a mais próxima, que fica por cima.
-                        final order = [for (var i = 0; i < reads.length; i++) i]
-                          ..removeWhere((i) => (i - page) < -1 || (i - page) > 3.5)
-                          ..sort((a, b) => (b - page).abs().compareTo((a - page).abs()));
-                        return Stack(
-                          clipBehavior: Clip.none,
-                          children: [for (final i in order) _positioned(i - page, reads[i], baseLeft, coverW, coverH)],
-                        );
-                      },
-                    ),
-                    // Só para o gesto de arrastar e o encaixe em cada capa.
-                    Positioned.fill(
-                      child: PageView.builder(
-                        controller: _controller,
-                        itemCount: reads.length,
-                        onPageChanged: (i) => setState(() => _current = i),
-                        itemBuilder: (_, _) => const SizedBox.expand(),
+    return LayoutBuilder(
+      builder: (context, outer) {
+        // Capas + pontinhos + texto ficam juntos, centralizados na altura que sobra.
+        final flowHeight = (outer.maxWidth * 0.75 + 28).clamp(0.0, (outer.maxHeight - 96).clamp(0.0, double.infinity));
+        return Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SizedBox(
+              height: flowHeight,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final width = constraints.maxWidth;
+                  // A capa cresce até caber na altura que sobrou na tela.
+                  final coverH = (width * 0.5 * 1.5).clamp(0.0, constraints.maxHeight - 28);
+                  final coverW = coverH / 1.5;
+                  final baseLeft = (width - coverW) / 2 - coverW * 0.12;
+                  return SizedBox(
+                    height: constraints.maxHeight,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapUp: (d) => _tap(d.localPosition, baseLeft, coverW, coverH, open: true),
+                      onLongPressStart: (d) => _tap(d.localPosition, baseLeft, coverW, coverH, open: false),
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          AnimatedBuilder(
+                            animation: _controller,
+                            builder: (context, _) {
+                              final page = _page;
+                              // Desenha das mais distantes para a mais próxima, que fica por cima.
+                              final order = [for (var i = 0; i < reads.length; i++) i]
+                                ..removeWhere((i) => (i - page) < -1 || (i - page) > 3.5)
+                                ..sort((a, b) => (b - page).abs().compareTo((a - page).abs()));
+                              return Stack(
+                                clipBehavior: Clip.none,
+                                children: [
+                                  for (final i in order) _positioned(i - page, reads[i], baseLeft, coverW, coverH),
+                                ],
+                              );
+                            },
+                          ),
+                          // Só para o gesto de arrastar e o encaixe em cada capa.
+                          Positioned.fill(
+                            child: PageView.builder(
+                              controller: _controller,
+                              itemCount: reads.length,
+                              onPageChanged: (i) => setState(() => _current = i),
+                              itemBuilder: (_, _) => const SizedBox.expand(),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
-                ),
+                  );
+                },
               ),
-            );
-          },
-        ),
-        if (reads.length > 1) ...[
-          const SizedBox(height: 6),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (var i = 0; i < reads.length; i++)
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  margin: const EdgeInsets.symmetric(horizontal: 4),
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: i == _current ? scheme.onSurface : scheme.onSurface.withValues(alpha: 0.3),
+            ),
+            if (reads.length > 1) ...[
+              const SizedBox(height: 6),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (var i = 0; i < reads.length; i++)
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      margin: const EdgeInsets.symmetric(horizontal: 4),
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: i == _current ? scheme.onSurface : scheme.onSurface.withValues(alpha: 0.3),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 14),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 32),
+              child: Column(
+                children: [
+                  Text(
+                    current.item.title,
+                    key: const Key('week-reads-title'),
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium,
                   ),
-                ),
-            ],
-          ),
-        ],
-        const SizedBox(height: 14),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 32),
-          child: Column(
-            children: [
-              Text(
-                current.item.title,
-                key: const Key('week-reads-title'),
-                maxLines: 2,
-                textAlign: TextAlign.center,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleMedium,
+                  const SizedBox(height: 2),
+                  Text(
+                    '${formatDuration(current.read.time)} esta semana · ${_when(current.read.lastRead)}',
+                    key: const Key('week-reads-detail'),
+                    style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                  if (current.item.progress?.fraction case final p? when p > 0) ...[
+                    const SizedBox(height: 10),
+                    SizedBox(width: 140, height: 5, child: FloatingProgressBar(value: p)),
+                  ],
+                ],
               ),
-              const SizedBox(height: 2),
-              Text(
-                '${formatDuration(current.read.time)} esta semana · ${_when(current.read.lastRead)}',
-                key: const Key('week-reads-detail'),
-                style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-              if (current.item.progress?.fraction case final p? when p > 0) ...[
-                const SizedBox(height: 10),
-                SizedBox(width: 140, height: 5, child: FloatingProgressBar(value: p)),
-              ],
-            ],
-          ),
-        ),
-      ],
+            ),
+          ],
+        );
+      },
     );
   }
 

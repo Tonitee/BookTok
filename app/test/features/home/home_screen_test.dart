@@ -132,5 +132,11 @@ void main() {
     await tester.drag(find.byType(PageView), const Offset(-300, 0));
     await tester.pumpAndSettle();
     expect(title(), 'Iracema');
+
+    // Celular pequeno: tudo cabe sem rolagem e sem estourar.
+    tester.view.physicalSize = const Size(900, 1600);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(Scrollable).evaluate().where((e) => (e.widget as Scrollable).axis == Axis.vertical), isEmpty);
   });
 }
