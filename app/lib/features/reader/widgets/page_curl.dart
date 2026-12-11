@@ -6,8 +6,10 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Virada de página com a folha curvando em volta de um cilindro e seguindo o
-/// dedo, como no Play Livros.
+import 'page_bend.dart';
+
+/// Virada de página com a folha inteira se curvando em 3D e seguindo o dedo,
+/// como no Play Livros (desenho em page_bend.dart).
 ///
 /// Funciona com qualquer leitor que mostre uma página por vez: no começo da
 /// virada tira uma "foto" da página atual, pede ao leitor para ir para a
@@ -97,10 +99,8 @@ class PageCurlState extends State<PageCurl> with SingleTickerProviderStateMixin 
 
   double get _w => _size.width;
   double get _h => _size.height;
-  double get _maxRadius => _w * 0.11;
-
-  /// Onde o dedo virtual precisa chegar para a folha sair toda da tela.
-  double get _farX => -(_w + math.pi * _maxRadius + 24);
+  /// Onde a borda da folha precisa chegar para ela sair toda da tela.
+  double get _farX => -(_w + 1);
 
   Offset _mirror(Offset p) => widget.rightToLeft ? Offset(_w - p.dx, p.dy) : p;
 
@@ -341,12 +341,13 @@ class PageCurlState extends State<PageCurl> with SingleTickerProviderStateMixin 
             ? null
             : CustomPaint(
                 size: _size,
-                painter: CurlPainter(
+                painter: PageBendPainter(
                   turning: turning,
                   base: _base,
                   pixelRatio: _pixelRatio,
-                  grab: _grab,
-                  finger: _virtual,
+                  edgeX: _virtual.dx,
+                  fingerY: _virtual.dy,
+                  edgeLeads: _forward,
                   mirror: widget.rightToLeft,
                   paperColor: widget.paperColor,
                 ),
