@@ -6,6 +6,7 @@ import '../../../core/ui/goal_colors.dart';
 import '../../library/domain/book_format.dart';
 import '../domain/achievements.dart';
 import '../domain/reading_stats.dart';
+import '../../posts/ui/posts_section.dart';
 import '../../settings/settings_section.dart';
 import '../profile_controller.dart';
 import 'period_format.dart';
@@ -14,7 +15,7 @@ import 'reading_heatmap.dart';
 
 enum StatsPeriod { day, month, year }
 
-/// Perfil: cartão com foto e resumo, mapa dos dias lidos, leituras por dia/mês/ano, conquistas e, mais
+/// Perfil: cartão com foto e resumo, mapa dos dias lidos, publicações (trechos), leituras por dia/mês/ano, conquistas e, mais
 /// embaixo, metas diárias, lembretes e as configurações do app.
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -36,6 +37,7 @@ class ProfileScreen extends StatelessWidget {
                   ScreenHeader(title: 'Perfil'),
                   ProfileCard(),
                   ReadingHeatmap(),
+                  PostsSection(),
                   SizedBox(height: 22),
                   _PeriodStats(),
                   _AchievementsSection(),

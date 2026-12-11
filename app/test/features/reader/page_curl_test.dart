@@ -87,7 +87,7 @@ void main() {
 
     testWidgets('arrastar até o fim vira; a folha some depois', (tester) async {
       await tester.pumpWidget(host());
-      await tester.fling(find.byType(PageCurl), const Offset(-300, 0), 1500);
+      await tester.flingFrom(const Offset(760, 300), const Offset(-300, 0), 1500);
       await tester.pumpAndSettle();
       expect(page, 3);
       expect(find.text('página 3'), findsOneWidget);
@@ -113,16 +113,27 @@ void main() {
 
     testWidgets('voltar: arrastar para a direita traz a página anterior', (tester) async {
       await tester.pumpWidget(host());
-      await tester.fling(find.byType(PageCurl), const Offset(300, 0), 1500);
+      await tester.flingFrom(const Offset(40, 300), const Offset(300, 0), 1500);
       await tester.pumpAndSettle();
       expect(page, 1);
     });
 
     testWidgets('mangá: arrastar para a direita avança', (tester) async {
       await tester.pumpWidget(host(rtl: true));
-      await tester.fling(find.byType(PageCurl), const Offset(300, 0), 1500);
+      await tester.flingFrom(const Offset(40, 300), const Offset(300, 0), 1500);
       await tester.pumpAndSettle();
       expect(page, 3);
+    });
+
+    testWidgets('zona segura: arrastar a partir do centro não vira a página', (tester) async {
+      await tester.pumpWidget(host());
+      await tester.flingFrom(const Offset(400, 300), const Offset(-300, 0), 1500);
+      await tester.pumpAndSettle();
+      expect(page, 2);
+      expect(turns, isEmpty);
+      await tester.flingFrom(const Offset(400, 300), const Offset(300, 0), 1500);
+      await tester.pumpAndSettle();
+      expect(page, 2);
     });
 
     testWidgets('turn() anima e não passa do fim', (tester) async {

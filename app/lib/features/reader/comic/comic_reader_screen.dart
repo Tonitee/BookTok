@@ -16,6 +16,7 @@ import '../../library/domain/reading_progress.dart';
 import '../../library/library_controller.dart';
 import '../widgets/page_curl.dart';
 import '../widgets/reader_overlay.dart';
+import '../widgets/reader_zones.dart';
 import '../widgets/zoomable_page.dart';
 import 'comic_archive.dart';
 import 'guided/guided_math.dart';
@@ -179,13 +180,13 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
   }
 
   void _onTapUp(TapUpDetails details, double width, bool rtl) {
-    final x = details.localPosition.dx / width;
-    if (x < 0.3) {
-      rtl ? _forward() : _backward();
-    } else if (x > 0.7) {
-      rtl ? _backward() : _forward();
-    } else {
-      setState(() => _chrome = !_chrome);
+    switch (ReaderZones.of(details.localPosition.dx, width)) {
+      case ReaderZone.previous:
+        rtl ? _forward() : _backward();
+      case ReaderZone.next:
+        rtl ? _backward() : _forward();
+      case ReaderZone.center:
+        setState(() => _chrome = !_chrome);
     }
   }
 

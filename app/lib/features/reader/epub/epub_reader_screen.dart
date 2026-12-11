@@ -12,8 +12,14 @@ import '../../library/domain/library_item.dart';
 import '../../library/domain/reading_progress.dart';
 import '../../profile/ui/reading_time_tracker.dart';
 import '../../library/library_controller.dart';
+import '../../posts/domain/quote_post.dart';
+import '../../posts/ui/create_post_sheet.dart';
+import '../../posts/ui/share_post.dart';
 import '../widgets/page_curl.dart';
+import '../widgets/quote_selection.dart';
+import '../widgets/selectable_text_layout.dart';
 import '../widgets/reader_overlay.dart';
+import '../widgets/reader_zones.dart';
 import 'epub_document.dart';
 import 'pagination.dart';
 
@@ -33,6 +39,7 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
   final _contentKey = GlobalKey();
   final _focus = FocusNode();
   final _curl = GlobalKey<PageCurlState>();
+  final _pageKey = GlobalKey();
   late final LibraryController _library;
 
   EpubDocument? _doc;
@@ -62,6 +69,12 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
 
   String? _html;
   int _htmlChapter = -1;
+
+  /// Trecho selecionado com o toque longo (para criar um post).
+  QuoteSelection? _selection;
+
+  /// Faixa visível da página, nas coordenadas da página (para a seleção).
+  Rect _visibleRect = Rect.zero;
 
   @override
   void initState() {
@@ -210,7 +223,12 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
 
   void _showPage(int page) {
     page = page.clamp(0, _starts.length - 1);
-    if (page != _page) setState(() => _page = page);
+    if (page != _page) {
+      setState(() {
+        _page = page;
+        _selection = null;
+      });
+    }
     if (_scroll.hasClients && _scroll.offset != _starts[page]) _scroll.jumpTo(_starts[page]);
   }
 
@@ -242,6 +260,7 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
     final doc = _doc!;
     if (index < 0 || index >= doc.chapterCount) return;
     setState(() {
+      _selection = null;
       _chapter = index;
       _page = 0;
       _starts = const [0];
@@ -295,15 +314,68 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
   /// Vira com a animação da folha.
   void _turn(bool forward) => _curl.currentState?.turn(forward);
 
-  /// Bordas viram a página; o meio mostra/esconde os controles.
+  /// Bordas viram a página; o meio (zona segura) só mostra/esconde os controles.
   void _onTapUp(TapUpDetails details, double width) {
-    final x = details.localPosition.dx / width;
-    if (x < 0.3) {
-      _turn(false);
-    } else if (x > 0.7) {
-      _turn(true);
-    } else {
-      setState(() => _chrome = !_chrome);
+    if (_selection != null) return setState(() => _selection = null);
+    switch (ReaderZones.of(details.localPosition.dx, width)) {
+      case ReaderZone.previous:
+        _turn(false);
+      case ReaderZone.next:
+        _turn(true);
+      case ReaderZone.center:
+        setState(() => _chrome = !_chrome);
+    }
+  }
+
+  // ---------- Seleção de trechos ----------
+
+  void _onLongPressStart(LongPressStartDetails d) {
+    final host = _pageKey.currentContext?.findRenderObject();
+    final content = _contentKey.currentContext?.findRenderObject();
+    if (host is! RenderBox || content is! RenderBox) return;
+    final layout = ParagraphTextLayout.of(host: host, content: content, visible: _visibleRect);
+    final selection = QuoteSelection.start(layout, host.globalToLocal(d.globalPosition));
+    if (selection == null) return;
+    HapticFeedback.selectionClick();
+    setState(() => _selection = selection);
+  }
+
+  void _onLongPressMove(LongPressMoveUpdateDetails d) {
+    final sel = _selection;
+    final host = _pageKey.currentContext?.findRenderObject();
+    if (sel == null || !sel.dragging || host is! RenderBox) return;
+    setState(() => _selection = sel.extendTo(host.globalToLocal(d.globalPosition)));
+  }
+
+  void _onLongPressEnd(LongPressEndDetails d) {
+    final sel = _selection;
+    if (sel != null && sel.dragging) setState(() => _selection = sel.settled());
+  }
+
+  Future<void> _createPost(String quote) async {
+    final doc = _doc;
+    final sel = _selection;
+    if (doc == null || sel == null) return;
+    // Como na barra da biblioteca: quanto do livro foi lido até o fim desta página.
+    final end = _contentHeight <= 0
+        ? 1.0
+        : (_page + 1 < _starts.length ? _starts[_page + 1] / _contentHeight : 1.0).clamp(0.0, 1.0);
+    final percent = doc.bookFraction(_chapter, end);
+    final location = QuoteLocation(
+      label: 'Capítulo ${_chapter + 1} · ${(percent * 100).round()}%',
+      chapter: _chapter,
+      percent: percent,
+      textOffset: sel.range.start,
+    );
+    setState(() => _selection = null);
+    final post = await showCreatePostSheet(context, item: widget.item, quote: quote, location: location);
+    if (post != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Post publicado no seu perfil'),
+          action: SnackBarAction(label: 'Compartilhar', onPressed: () => openPostShare(context, post)),
+        ),
+      );
     }
   }
 
@@ -372,10 +444,18 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
         final visible = _page + 1 < _starts.length ? _starts[_page + 1] - start : pageHeight;
         final muted = colors.text.withValues(alpha: 0.5);
 
+        _visibleRect = Rect.fromLTWH(0, top, constraints.maxWidth, visible.clamp(0, pageHeight > 0 ? pageHeight : 0));
+        final selection = _selection;
+
         final page = GestureDetector(
           behavior: HitTestBehavior.translucent,
           onTapUp: (d) => _onTapUp(d, constraints.maxWidth),
+          // Segurar o dedo sobre o texto seleciona um trecho para virar post.
+          onLongPressStart: _onLongPressStart,
+          onLongPressMoveUpdate: _onLongPressMove,
+          onLongPressEnd: _onLongPressEnd,
           child: Stack(
+            key: _pageKey,
             children: [
               Positioned(
                 top: top,
@@ -445,11 +525,22 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
                   ),
                 ),
               ),
+              if (selection != null)
+                Positioned.fill(
+                  child: QuoteSelectionLayer(
+                    selection: selection,
+                    color: _selectionColor,
+                    onChanged: (s) => setState(() => _selection = s),
+                    onDismiss: () => setState(() => _selection = null),
+                    onCreatePost: _createPost,
+                  ),
+                ),
             ],
           ),
         );
         return PageCurl(
           key: _curl,
+          enabled: selection == null,
           canTurn: _canTurn,
           onTurn: _turnNow,
           paperColor: colors.background,
@@ -500,6 +591,9 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
     );
   }
 }
+
+/// Realce dos trechos selecionados (lilás, como a meta de tempo).
+const _selectionColor = Color(0xFF8E7CF0);
 
 class _AppearanceSheet extends StatelessWidget {
   const _AppearanceSheet();
