@@ -12,6 +12,7 @@ import 'package:booktok/features/profile/data/sessions_repository.dart';
 import 'package:booktok/features/profile/domain/reading_session.dart';
 import 'package:booktok/features/profile/profile_controller.dart';
 import 'package:booktok/features/profile/ui/profile_screen.dart';
+import 'package:booktok/features/profile/ui/reading_heatmap.dart';
 import 'package:booktok/features/profile/ui/reading_time_tracker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +20,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../library/fixtures.dart';
 import 'reading_stats_test.dart' show session;
 
 class FakeReminders implements ReadingReminders {
@@ -212,6 +214,70 @@ void main() {
     show.value = false;
     await tester.pump();
     expect(sessions.fold(0, (a, s) => a + s.pages), 4);
+  });
+
+  testWidgets('perfil: cartão com nome, foto, resumo, último livro e mapa de dias lidos', (tester) async {
+    late final ProfileController profile;
+    late final String bookId;
+    await tester.runAsync(() async {
+      await library.load();
+      await library.importPaths([(path: writeEpub(dir, 'dom.epub').path, name: 'dom.epub')]);
+      bookId = library.items.single.id;
+      profile = controller();
+      await profile.load();
+      await settings.setDailyGoalMinutes(20);
+      await settings.setDailyGoalPages(0);
+      await profile.record(session(bookId, DateTime(2026, 12, 10, 8), const Duration(minutes: 25)));
+      await profile.record(session(bookId, DateTime(2026, 12, 9, 8), const Duration(minutes: 8)));
+      await profile.record(session('apagado', DateTime(2026, 11, 2, 8), const Duration(minutes: 40)));
+    });
+    expect(profile.lastRead?.item.id, bookId);
+
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: settings),
+          ChangeNotifierProvider.value(value: library),
+          ChangeNotifierProvider.value(value: profile),
+        ],
+        child: const MaterialApp(home: ProfileScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('profile-card')), findsOneWidget);
+    expect(find.text('Seu nome'), findsOneWidget);
+    expect(find.text('Lendo desde novembro de 2026'), findsOneWidget);
+    expect(find.text('25/20'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('profile-streak')), matching: find.text('1')), findsOneWidget);
+    expect(find.text('Dom Casmurro'), findsWidgets);
+    expect(find.textContaining('hoje às 08:25'), findsOneWidget);
+
+    // Nome: abre o diálogo, salva e mostra as iniciais no lugar da foto.
+    await tester.tap(find.byKey(const Key('profile-name')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Antonio Silva');
+    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Antonio Silva'), findsOneWidget);
+    expect(find.text('AS'), findsOneWidget);
+    expect(settings.profileName, 'Antonio Silva');
+
+    // Mapa: 3 dias lidos, 2 com a meta; tocar no dia mostra o resumo.
+    expect(find.text('3 dias no último ano'), findsOneWidget);
+    expect(find.text('2 com a meta batida'), findsOneWidget);
+    final map = tester.getRect(find.byKey(const Key('reading-heatmap')));
+    // Hoje (quinta) é a última coluna; linha 4 (dom = 0).
+    const step = ReadingHeatmap.cell + ReadingHeatmap.gap;
+    await tester.tapAt(Offset(map.right - ReadingHeatmap.cell / 2, map.top + 16 + 4 * step + ReadingHeatmap.cell / 2));
+    await tester.pump();
+    expect(
+      tester.widget<Text>(find.byKey(const Key('heatmap-detail'))).data,
+      'Qui., 10 de dezembro · 25 min · meta batida',
+    );
   });
 
   testWidgets('detalhes do livro na biblioteca mostram o tempo de leitura gravado', (tester) async {

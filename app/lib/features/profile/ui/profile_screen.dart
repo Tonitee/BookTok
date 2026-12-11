@@ -3,17 +3,18 @@ import 'package:provider/provider.dart';
 
 import '../../../core/ui/glass.dart';
 import '../../../core/ui/goal_colors.dart';
-import '../../../core/ui/goal_rings.dart';
 import '../../library/domain/book_format.dart';
 import '../domain/achievements.dart';
 import '../domain/reading_stats.dart';
 import '../../settings/settings_section.dart';
 import '../profile_controller.dart';
 import 'period_format.dart';
+import 'profile_card.dart';
+import 'reading_heatmap.dart';
 
 enum StatsPeriod { day, month, year }
 
-/// Perfil: as metas de hoje, leituras por dia/mês/ano, conquistas e, mais
+/// Perfil: cartão com foto e resumo, mapa dos dias lidos, leituras por dia/mês/ano, conquistas e, mais
 /// embaixo, metas diárias, lembretes e as configurações do app.
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -33,7 +34,8 @@ class ProfileScreen extends StatelessWidget {
                 padding: EdgeInsets.fromLTRB(sidePadding, 0, sidePadding, 110 + MediaQuery.paddingOf(context).bottom),
                 children: const [
                   ScreenHeader(title: 'Perfil'),
-                  _TodayHero(),
+                  ProfileCard(),
+                  ReadingHeatmap(),
                   SizedBox(height: 22),
                   _PeriodStats(),
                   _AchievementsSection(),
@@ -87,123 +89,6 @@ class _SectionCard extends StatelessWidget {
         border: Border.all(color: scheme.onSurface.withValues(alpha: 0.07)),
       ),
       child: Material(type: MaterialType.transparency, child: child),
-    );
-  }
-}
-
-/// Hoje: os dois anéis (tempo e páginas), quanto falta e a ofensiva.
-class _TodayHero extends StatelessWidget {
-  const _TodayHero();
-
-  @override
-  Widget build(BuildContext context) {
-    final profile = context.watch<ProfileController>();
-    final stats = profile.stats;
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final muted = scheme.onSurfaceVariant;
-    final goal = profile.goal;
-    final big = TextStyle(fontFamily: serifFamily, fontSize: 24, color: scheme.onSurface);
-
-    Widget line(Color color, String value, String rest) => Row(
-      children: [
-        Container(width: 9, height: 9, decoration: BoxDecoration(shape: BoxShape.circle, color: color)),
-        const SizedBox(width: 6),
-        Text.rich(
-          TextSpan(
-            children: [
-              TextSpan(text: value, style: big),
-              TextSpan(text: rest, style: theme.textTheme.bodyLarge?.copyWith(color: muted)),
-            ],
-          ),
-        ),
-      ],
-    );
-
-    final books = profile.finishedCount(ContentKind.book);
-    final comics = profile.finishedCount(ContentKind.comic);
-    final finished = [
-      if (books > 0) '$books ${books == 1 ? 'livro' : 'livros'}',
-      if (comics > 0) '$comics ${comics == 1 ? 'quadrinho' : 'quadrinhos'}',
-    ];
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(22, 22, 22, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              SizedBox.square(
-                key: const Key('today-rings'),
-                dimension: 104,
-                child: CustomPaint(
-                  painter: GoalRingsPainter(
-                    time: profile.goalProgress,
-                    pages: goal.pages > 0 ? profile.pagesProgress : null,
-                    timeColor: GoalColors.time(context),
-                    pagesColor: GoalColors.pages(context),
-                    track: scheme.onSurface.withValues(alpha: 0.10),
-                    stroke: 9,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 20),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Hoje', style: theme.textTheme.bodySmall?.copyWith(color: muted)),
-                    const SizedBox(height: 2),
-                    line(
-                      GoalColors.time(context),
-                      '${profile.today.inMinutes}',
-                      goal.time > Duration.zero ? '/${goal.time.inMinutes} min' : ' min',
-                    ),
-                    line(
-                      GoalColors.pages(context),
-                      '${profile.pagesToday}',
-                      goal.pages > 0 ? '/${goal.pages} páginas' : ' páginas',
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      key: const Key('profile-streak'),
-                      children: [
-                        Icon(Icons.local_fire_department, size: 16, color: profile.streak > 0 ? Colors.deepOrange : muted),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: Text.rich(
-                            TextSpan(
-                              children: [
-                                TextSpan(
-                                  text: '${profile.streak}',
-                                  style: TextStyle(fontWeight: FontWeight.w700, color: scheme.onSurface),
-                                ),
-                                TextSpan(
-                                  text: '${profile.streak == 1 ? ' dia' : ' dias'} de ofensiva · recorde ${stats.longestStreak(goal)}',
-                                ),
-                              ],
-                            ),
-                            style: theme.textTheme.bodySmall?.copyWith(color: muted),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Text(
-            [
-              '${formatDuration(stats.total)} lidos no total',
-              if (finished.isNotEmpty) '${finished.join(' e ')} terminados',
-            ].join(' · '),
-            style: theme.textTheme.bodySmall?.copyWith(color: muted),
-          ),
-        ],
-      ),
     );
   }
 }

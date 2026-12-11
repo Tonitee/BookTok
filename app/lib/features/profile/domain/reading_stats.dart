@@ -159,6 +159,12 @@ class ReadingStats {
   Duration totalForItem(String itemId) =>
       sessions.where((s) => s.itemId == itemId).fold(Duration.zero, (a, s) => a + s.duration);
 
+  /// Dias com leitura (início do dia, horário local).
+  Iterable<DateTime> get readingDays => _byDay.keys;
+
+  /// Primeiro dia com leitura, ou `null` sem sessões.
+  DateTime? get firstDay => _byDay.keys.fold<DateTime?>(null, (a, d) => a == null || d.isBefore(a) ? d : a);
+
   /// Páginas lidas no item, desde sempre.
   int pagesForItem(String itemId) => sessions.where((s) => s.itemId == itemId).fold(0, (a, s) => a + s.pages);
 

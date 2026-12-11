@@ -1,7 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
+import 'package:path/path.dart' as p;
 
 import '../../core/app_settings.dart';
 import '../library/domain/book_format.dart';
+import '../library/domain/library_item.dart';
 import '../library/library_controller.dart';
 import 'data/reading_reminders.dart';
 import 'data/sessions_repository.dart';
@@ -73,6 +78,51 @@ class ProfileController extends ChangeNotifier {
 
   /// Progresso da meta de páginas (0 a 1) num dia.
   double pagesProgressOn(DateTime day) => goal.pagesProgress(_stats.pagesOnDay(day));
+
+  /// Nome do cartão do Perfil.
+  String get name => settings.profileName;
+
+  Future<void> setName(String value) async {
+    await settings.setProfileName(value);
+    notifyListeners();
+  }
+
+  /// Foto do perfil, guardada ao lado das sessões. `null` sem foto.
+  File? get avatar => _avatarFile.existsSync() ? _avatarFile : null;
+
+  /// Muda a cada troca de foto, para a imagem ser recarregada.
+  int get avatarVersion => _avatarVersion;
+  int _avatarVersion = 0;
+
+  File get _avatarFile => File(p.join(repository.root.path, 'avatar'));
+
+  /// Copia a imagem em [path] como foto do perfil.
+  Future<void> setAvatar(String path) async {
+    await repository.root.create(recursive: true);
+    await File(path).copy(_avatarFile.path);
+    await _avatarChanged();
+  }
+
+  Future<void> removeAvatar() async {
+    if (_avatarFile.existsSync()) await _avatarFile.delete();
+    await _avatarChanged();
+  }
+
+  Future<void> _avatarChanged() async {
+    await FileImage(_avatarFile).evict();
+    _avatarVersion++;
+    notifyListeners();
+  }
+
+  /// Último livro ou quadrinho lido que ainda está na biblioteca.
+  ({LibraryItem item, DateTime when})? get lastRead {
+    final sorted = [..._stats.sessions]..sort((a, b) => b.end.compareTo(a.end));
+    for (final s in sorted) {
+      final item = library.items.where((i) => i.id == s.itemId).firstOrNull;
+      if (item != null) return (item: item, when: s.end);
+    }
+    return null;
+  }
 
   int finishedCount(ContentKind kind) =>
       library.items.where((i) => i.kind == kind && (i.progress?.finished ?? false)).length;
