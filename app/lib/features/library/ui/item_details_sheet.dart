@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../../../core/backend_client.dart';
 import '../../../core/ui/glass.dart';
+import '../../profile/domain/reading_stats.dart';
+import '../../profile/profile_controller.dart';
 import '../domain/book_format.dart';
 import '../domain/library_item.dart';
 import '../../reader/reader_launcher.dart';
@@ -36,6 +38,10 @@ class _ItemDetails extends StatelessWidget {
     final scheme = theme.colorScheme;
     final muted = scheme.onSurfaceVariant;
     final progress = item.progress?.fraction;
+    // Tempo e páginas gravados pelo leitor para este livro (sessões do Perfil).
+    final stats = context.watch<ProfileController?>()?.stats;
+    final readTime = stats?.totalForItem(item.id) ?? Duration.zero;
+    final readPages = stats?.pagesForItem(item.id) ?? 0;
 
     Widget action(IconData icon, String label, VoidCallback onTap, {Color? color}) => Expanded(
       child: Material(
@@ -118,6 +124,25 @@ class _ItemDetails extends StatelessWidget {
                               style: theme.textTheme.bodySmall?.copyWith(color: muted),
                             ),
                           ],
+                          const SizedBox(height: 10),
+                          Row(
+                            key: const Key('item-reading-time'),
+                            children: [
+                              Icon(Icons.schedule, size: 16, color: muted),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  readTime < const Duration(minutes: 1)
+                                      ? 'Nenhum tempo de leitura ainda'
+                                      : [
+                                          '${formatDuration(readTime)} de leitura',
+                                          if (readPages > 0) '$readPages ${readPages == 1 ? 'página' : 'páginas'}',
+                                        ].join(' · '),
+                                  style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                                ),
+                              ),
+                            ],
+                          ),
                         ],
                       ),
                     ),

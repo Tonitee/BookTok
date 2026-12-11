@@ -6,6 +6,7 @@ import 'package:booktok/features/library/data/library_repository.dart';
 import 'package:booktok/features/library/domain/book_format.dart';
 import 'package:booktok/features/library/domain/library_item.dart';
 import 'package:booktok/features/library/library_controller.dart';
+import 'package:booktok/features/library/ui/item_details_sheet.dart';
 import 'package:booktok/features/profile/data/reading_reminders.dart';
 import 'package:booktok/features/profile/data/sessions_repository.dart';
 import 'package:booktok/features/profile/domain/reading_session.dart';
@@ -211,6 +212,58 @@ void main() {
     show.value = false;
     await tester.pump();
     expect(sessions.fold(0, (a, s) => a + s.pages), 4);
+  });
+
+  testWidgets('detalhes do livro na biblioteca mostram o tempo de leitura gravado', (tester) async {
+    late final ProfileController profile;
+    await tester.runAsync(() async {
+      profile = controller();
+      await library.load();
+      await profile.load();
+      await profile.record(session('a', DateTime(2026, 12, 9, 8), const Duration(minutes: 50)).copyWith(pages: 12));
+      await profile.record(session('a', DateTime(2026, 12, 10, 8), const Duration(minutes: 25)).copyWith(pages: 8));
+      await profile.record(session('b', DateTime(2026, 12, 10, 9), const Duration(minutes: 5)));
+    });
+    LibraryItem item(String id) => LibraryItem(
+      id: id,
+      title: 'Livro $id',
+      format: BookFormat.epub,
+      fileName: '$id.epub',
+      originalName: '$id.epub',
+      sizeBytes: 1,
+      addedAt: DateTime(2026),
+    );
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: library),
+          ChangeNotifierProvider.value(value: profile),
+        ],
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Column(
+                children: [
+                  TextButton(onPressed: () => showItemDetails(context, item('a')), child: const Text('a')),
+                  TextButton(onPressed: () => showItemDetails(context, item('c')), child: const Text('c')),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('a'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 h 15 min de leitura · 20 páginas'), findsOneWidget);
+
+    Navigator.of(tester.element(find.byKey(const Key('item-reading-time')))).pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('c'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nenhum tempo de leitura ainda'), findsOneWidget);
   });
 
   testWidgets('tela inicial mostra a meta e o perfil mostra as leituras', (tester) async {

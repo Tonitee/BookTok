@@ -159,6 +159,9 @@ class ReadingStats {
   Duration totalForItem(String itemId) =>
       sessions.where((s) => s.itemId == itemId).fold(Duration.zero, (a, s) => a + s.duration);
 
+  /// Páginas lidas no item, desde sempre.
+  int pagesForItem(String itemId) => sessions.where((s) => s.itemId == itemId).fold(0, (a, s) => a + s.pages);
+
   /// Ofensiva: dias seguidos cumprindo a [goal], terminando hoje. Se hoje a
   /// meta ainda não foi cumprida, a sequência que terminou ontem continua valendo.
   int currentStreak(DateTime now, DailyGoal goal) {
