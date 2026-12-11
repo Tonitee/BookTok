@@ -1,7 +1,7 @@
 name: Deploy da API
 
-# Gera a imagem ARM da API, publica no GitHub Container Registry e, se o deploy
-# estiver ligado (variável DEPLOY_ENABLED = true), atualiza a VM da Oracle por SSH.
+# Gera a imagem da API (x86 e ARM), publica no GitHub Container Registry e, se o
+# deploy estiver ligado (variável DEPLOY_ENABLED = true), atualiza a VM por SSH.
 on:
   push:
     branches: [main]
@@ -20,9 +20,10 @@ env:
 
 jobs:
   image:
-    name: Imagem (linux/arm64)
-    # Runner ARM nativo (gratuito para repositórios públicos): sem emulação.
-    runs-on: ubuntu-24.04-arm
+    name: Imagem (linux/amd64 + linux/arm64)
+    # O Dockerfile compila no processador do runner para as duas arquiteturas,
+    # então não precisa de emulação (QEMU).
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
@@ -42,7 +43,7 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: backend
-          platforms: linux/arm64
+          platforms: linux/amd64,linux/arm64
           push: true
           tags: |
             ${{ steps.name.outputs.image }}:latest
@@ -62,8 +63,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Chave SSH
         env:
-          SSH_KEY: ${{ secrets.OCI_SSH_KEY }}
-          HOST: ${{ secrets.OCI_HOST }}
+          SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          HOST: ${{ secrets.VM_HOST }}
         run: |
           install -m 700 -d ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy
@@ -71,8 +72,8 @@ jobs:
           ssh-keyscan -T 15 "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
       - name: Enviar docker-compose.yml e reiniciar
         env:
-          HOST: ${{ secrets.OCI_HOST }}
-          USER: ${{ secrets.OCI_USER || 'ubuntu' }}
+          HOST: ${{ secrets.VM_HOST }}
+          USER: ${{ secrets.VM_USER || 'booktok' }}
           IMAGE: ${{ needs.image.outputs.image }}:${{ github.sha }}
           GHCR_USER: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -88,8 +89,8 @@ jobs:
                   docker logout ghcr.io >/dev/null"
       - name: Conferir saúde
         env:
-          HOST: ${{ secrets.OCI_HOST }}
-          USER: ${{ secrets.OCI_USER || 'ubuntu' }}
+          HOST: ${{ secrets.VM_HOST }}
+          USER: ${{ secrets.VM_USER || 'booktok' }}
         run: |
           for i in $(seq 1 20); do
             status=$(ssh -i ~/.ssh/id_deploy -o BatchMode=yes "$USER@$HOST" "docker inspect --format '{{.State.Health.Status}}' booktok-api-1" || true)

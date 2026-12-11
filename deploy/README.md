@@ -1,104 +1,120 @@
-# Colocar a API do BookTok na internet (Oracle Cloud grátis + Cloudflare)
+# Colocar a API do BookTok na internet (Google Cloud grátis + Cloudflare)
 
-Este guia leva a API do seu computador para uma VM gratuita da Oracle, com o
-Postgres na mesma máquina e a Cloudflare na frente (HTTPS e domínio próprio).
-Nenhuma porta da VM fica aberta para a web: o **Cloudflare Tunnel** sai da VM
-até a Cloudflare e as requisições voltam por ele.
+Este guia leva a API do seu computador para a VM gratuita do Google Cloud
+(e2-micro), com o Postgres na mesma máquina e a Cloudflare na frente (HTTPS e
+domínio próprio). Nenhuma porta web fica aberta na VM: o **Cloudflare Tunnel**
+sai da VM até a Cloudflare e as requisições voltam por ele.
 
 ```
-celular ──HTTPS──> Cloudflare (api.seudominio.com) ──túnel──> VM Oracle (ARM)
+celular ──HTTPS──> Cloudflare (api.seudominio.com) ──túnel──> VM Google (e2-micro, EUA)
                                                              ├─ cloudflared
                                                              ├─ api  (ASP.NET Core, :8080 interno)
                                                              └─ db   (Postgres 17, volume pgdata)
 ```
 
 Depois de pronto, cada push na `main` que mexe em `backend/` ou `deploy/` gera a
-imagem ARM no GitHub Actions e atualiza a VM sozinha.
+imagem no GitHub Actions e atualiza a VM sozinha.
 
 > Troque `seudominio.com` pelo seu domínio em todos os passos.
 
-## O que a Oracle dá de graça (conferido em dez/2026)
+## O que o Google dá de graça (conferido em dez/2026)
 
-- **VM ARM Ampere A1**: 2 OCPU e 12 GB de RAM no total (a Oracle reduziu de
-  4 OCPU/24 GB para 2/12 em junho de 2026). Dá e sobra para a API + Postgres.
-- **200 GB** de disco (boot + volumes) e **10 TB/mês** de tráfego de saída.
-- **Atenção à "VM ociosa"**: em contas só gratuitas, a Oracle pode recuperar uma
-  VM que passe 7 dias com CPU, rede e memória abaixo de 20%. Uma API pessoal fica
-  quase sempre ociosa. O jeito mais seguro é o passo 2 (Pay As You Go), que
-  continua gratuito dentro dos limites acima.
+- **1 VM e2-micro** (2 vCPU compartilhadas, 1 GB de RAM) ligada o mês todo,
+  **só** nas regiões `us-east1` (Carolina do Sul, a mais perto do Brasil),
+  `us-central1` ou `us-west1`.
+- **30 GB de disco "Standard"** (o console sugere "Balanced", que é pago).
+- **1 GB/mês de tráfego de saída**. O acervo fica no celular; o servidor só
+  devolve buscas do catálogo (texto) e conversões que você pedir, então sobra.
+- **O que pode ser cobrado:** o IP público da VM (IPv4) custa cerca de
+  **US$ 3,65/mês** pela tabela do Google, e o plano grátis não diz que ele está
+  incluído. Nos primeiros 90 dias isso sai dos US$ 300 de crédito de boas-vindas.
+  Depois, confira em **Faturamento > Relatórios** quanto está vindo.
 
-Fonte: [Always Free Resources (Oracle)](https://docs.oracle.com/iaas/Content/FreeTier/resourceref.htm).
+Fonte: [Free Google Cloud features](https://docs.cloud.google.com/free).
+
+A API e o Postgres juntos usam ~120 MB de RAM parados; o resto fica para as
+conversões, com uma folga de swap (passo 5).
 
 ---
 
-## 1. Criar a conta na Oracle
+## 1. Criar a conta no Google Cloud
 
-1. Acesse <https://www.oracle.com/cloud/free/> e clique em **Start for free**.
-2. Preencha os dados e o cartão (é só verificação; pode aparecer uma cobrança
-   temporária de ~US$ 1 que é estornada).
-3. **Home Region**: escolha **Brazil East (São Paulo)** ou **Brazil Southeast
-   (Vinhedo)**. *Não dá para trocar depois*, e a VM grátis só pode ficar na
-   região home.
-4. Espere o e-mail de conta pronta (às vezes leva alguns minutos).
+1. Acesse <https://console.cloud.google.com/freetrial> com sua conta Google.
+2. Tipo de conta: **Pessoa física / Individual**, com seu CPF, endereço e cartão.
+3. Crie um projeto chamado `booktok` (o console pede na primeira vez; se não
+   pedir, use o seletor de projetos no topo > **Novo projeto**).
 
-## 2. (Recomendado) Passar para Pay As You Go e criar um alerta de gasto
+## 2. Ativar a conta completa e criar um alerta de gasto
 
-Isso evita que a VM seja apagada por ociosidade e costuma resolver o erro
-"Out of capacity" ao criar a VM ARM. Os recursos Always Free continuam grátis.
+Ao fim dos 90 dias do teste grátis, se a conta não for ativada, **a VM é
+desligada e apagada depois de 30 dias**. Ativar não gasta nada além do que
+passar dos limites grátis (e o crédito de US$ 300 continua valendo).
 
-1. No console: menu ☰ > **Billing & Cost Management** > **Upgrade and Manage
-   Payment** > **Upgrade to Pay As You Go**.
-2. Depois: ☰ > **Billing & Cost Management** > **Budgets** > **Create Budget**,
-   valor **1** (na sua moeda), alerta em **100%** para o seu e-mail. Assim você
-   fica sabendo na hora se algo sair do gratuito.
-
-> Regra de ouro: na hora de criar qualquer coisa, só use o que aparece com a
-> etiqueta **Always Free eligible**.
+1. No topo do console, clique em **Ativar** (ou ☰ > **Faturamento** > **Visão
+   geral** > **Fazer upgrade**).
+2. ☰ > **Faturamento** > **Orçamentos e alertas** > **Criar orçamento**: valor
+   **US$ 5**, alertas em 50%, 90% e 100%. Assim você fica sabendo se algo
+   começar a cobrar.
 
 ## 3. Criar uma chave SSH no seu computador
 
 No terminal (PowerShell no Windows, Terminal no Mac/Linux):
 
 ```bash
-ssh-keygen -t ed25519 -C "booktok-oracle" -f ~/.ssh/booktok_oracle
+ssh-keygen -t ed25519 -C booktok -f ~/.ssh/booktok_vm
 ```
 
-Isso cria `~/.ssh/booktok_oracle` (privada, **nunca compartilhe**) e
-`~/.ssh/booktok_oracle.pub` (pública, vai para a Oracle).
-
-## 4. Criar a VM
-
-No console: ☰ > **Compute** > **Instances** > **Create instance**.
-
-| Campo | Valor |
-|---|---|
-| Name | `booktok` |
-| Image | **Canonical Ubuntu 24.04** (a versão aarch64 aparece quando o shape é ARM) |
-| Shape | **Change shape** > **Ampere** > `VM.Standard.A1.Flex`, **2 OCPUs**, **12 GB** |
-| Networking | deixe criar uma VCN nova com **sub-rede pública** e **IP público** |
-| Add SSH keys | **Upload public key files** > `booktok_oracle.pub` |
-| Boot volume | 50 GB (padrão) basta |
-
-Clique em **Create**. Se aparecer **Out of capacity**, tente outro *Availability
-Domain*, tente de novo mais tarde, ou faça o passo 2 primeiro.
-
-Quando ficar **Running**, copie o **Public IP address** da página da instância.
-
-> Não precisa abrir porta nenhuma na *Security List*: a porta 22 (SSH) já vem
-> aberta e o túnel da Cloudflare não precisa de porta de entrada.
-
-## 5. Entrar na VM e instalar o Docker
+Isso cria `~/.ssh/booktok_vm` (privada, **nunca compartilhe**) e
+`~/.ssh/booktok_vm.pub` (pública). Mostre a pública e copie a linha inteira:
 
 ```bash
-ssh -i ~/.ssh/booktok_oracle ubuntu@IP_DA_VM
+cat ~/.ssh/booktok_vm.pub
+```
+
+## 4. Criar a VM (pelo Cloud Shell, para não errar nenhuma opção)
+
+No console, clique no ícone **>_** (Ativar o Cloud Shell) no canto de cima.
+No terminal que abre, rode (troque `COLE_AQUI` pela linha do passo 3, entre as
+aspas simples):
+
+```bash
+gcloud services enable compute.googleapis.com
+
+gcloud compute instances create booktok \
+  --zone=us-east1-b \
+  --machine-type=e2-micro \
+  --image-family=ubuntu-2404-lts-amd64 --image-project=ubuntu-os-cloud \
+  --boot-disk-size=30GB --boot-disk-type=pd-standard \
+  --network-tier=STANDARD \
+  --metadata=ssh-keys='booktok:COLE_AQUI'
+```
+
+O que cada opção garante: região e máquina grátis (`us-east1`, `e2-micro`),
+disco Standard de 30 GB (grátis) e rede Standard (tráfego mais barato que a
+Premium). O usuário de SSH fica `booktok`.
+
+No fim aparece a tabela com `EXTERNAL_IP`: é o **IP da VM**. Guarde.
+
+> Não precisa abrir porta: a rede padrão já libera o SSH (22) e o túnel da
+> Cloudflare não precisa de porta de entrada.
+
+## 5. Entrar na VM, criar swap e instalar o Docker
+
+```bash
+ssh -i ~/.ssh/booktok_vm booktok@IP_DA_VM
 ```
 
 Já dentro da VM:
 
 ```bash
+# 2 GB de swap: folga para conversões grandes com 1 GB de RAM.
+sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile
+sudo mkswap /swapfile && sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+
 sudo apt-get update && sudo apt-get -y upgrade
 curl -fsSL https://get.docker.com | sudo sh
-sudo usermod -aG docker ubuntu
+sudo usermod -aG docker booktok
 mkdir -p ~/booktok
 exit
 ```
@@ -125,7 +141,7 @@ Pré-requisito: o domínio já está na sua conta da Cloudflare.
 Do seu computador, mande o modelo para a VM:
 
 ```bash
-scp -i ~/.ssh/booktok_oracle deploy/.env.example ubuntu@IP_DA_VM:booktok/.env
+scp -i ~/.ssh/booktok_vm deploy/.env.example booktok@IP_DA_VM:booktok/.env
 ```
 
 Na VM, gere duas senhas e edite o arquivo:
@@ -147,7 +163,7 @@ Crie uma chave só para o GitHub entrar na VM (no seu computador):
 
 ```bash
 ssh-keygen -t ed25519 -C "github-deploy" -f ~/.ssh/booktok_deploy -N ""
-ssh-copy-id -i ~/.ssh/booktok_deploy.pub -o "IdentityFile ~/.ssh/booktok_oracle" ubuntu@IP_DA_VM
+ssh-copy-id -i ~/.ssh/booktok_deploy.pub -o "IdentityFile ~/.ssh/booktok_vm" booktok@IP_DA_VM
 ```
 
 (No Windows sem `ssh-copy-id`: copie o conteúdo de `booktok_deploy.pub` e cole
@@ -159,9 +175,9 @@ Aba **Secrets** > **New repository secret**:
 
 | Nome | Valor |
 |---|---|
-| `OCI_HOST` | IP público da VM |
-| `OCI_USER` | `ubuntu` |
-| `OCI_SSH_KEY` | conteúdo inteiro de `~/.ssh/booktok_deploy` (a privada, com as linhas BEGIN/END) |
+| `VM_HOST` | IP da VM |
+| `VM_USER` | `booktok` |
+| `VM_SSH_KEY` | conteúdo inteiro de `~/.ssh/booktok_deploy` (a privada, com as linhas BEGIN/END) |
 
 Aba **Variables** > **New repository variable**:
 
@@ -211,9 +227,10 @@ anterior e rode `docker compose up -d`.
 
 ## Problemas comuns
 
-- **`Out of capacity` ao criar a VM**: tente outro Availability Domain, outro
-  horário, ou passe para Pay As You Go (passo 2).
-- **Deploy falha em "Chave SSH"/"Enviar"**: confira `OCI_HOST` e se a chave
+- **Cobrança inesperada**: em ☰ > **Faturamento** > **Relatórios**, agrupe por
+  SKU. Disco "Balanced", região fora dos EUA ou uma segunda VM saem do grátis.
+- **Deploy falha em "Chave SSH"/"Enviar"**: o IP da VM muda se ela for
+  desligada e ligada de novo (o túnel continua funcionando). Confira `VM_HOST` e se a chave
   `booktok_deploy.pub` está em `~/.ssh/authorized_keys` na VM.
 - **"Falta ~/booktok/.env na VM"**: faça o passo 7.
 - **`/health` dá erro 502/1033 na Cloudflare**: o túnel não achou a API. Veja

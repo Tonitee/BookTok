@@ -1,4 +1,4 @@
-# BookTok em produção (VM Oracle Cloud Always Free, ARM).
+# BookTok em produção (VM e2-micro grátis do Google Cloud, 1 GB de RAM).
 # Nenhuma porta fica aberta para a internet: o Cloudflare Tunnel (cloudflared)
 # faz uma conexão de saída até a Cloudflare e entrega as requisições para a API
 # pela rede interna do Docker.
@@ -14,6 +14,8 @@ services:
     restart: unless-stopped
     environment:
       ASPNETCORE_ENVIRONMENT: Production
+      # A VM tem só 1 GB: o GC do .NET devolve memória ao sistema mais cedo.
+      DOTNET_GCConserveMemory: "7"
       Api__Key: ${API_KEY:?defina API_KEY no .env}
       Catalog__ComicVine__ApiKey: ${COMICVINE_API_KEY:-}
       Catalog__GoogleBooks__ApiKey: ${GOOGLE_BOOKS_API_KEY:-}
@@ -32,6 +34,8 @@ services:
   db:
     image: postgres:17-alpine
     restart: unless-stopped
+    # Ajustado para pouca memória (o padrão reserva mais do que precisamos).
+    command: postgres -c shared_buffers=32MB -c max_connections=20 -c work_mem=2MB
     environment:
       POSTGRES_DB: booktok
       POSTGRES_USER: booktok
