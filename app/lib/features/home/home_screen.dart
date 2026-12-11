@@ -475,10 +475,12 @@ class _CoverFlowState extends State<_CoverFlow> {
       return (left: baseLeft + d * coverW * 1.1, scale: 1, angle: 0, opacity: (1 + d).clamp(0.0, 1.0));
     }
     final near = d.clamp(0.0, 1.0);
-    final left = baseLeft + coverW * (0.72 * near + 0.34 * (d - near));
-    final scale = (1 - 0.1 * d).clamp(0.7, 1.0);
+    // A borda de fora (direita) fica à mostra; a de dentro some atrás da capa da frente.
+    final right = baseLeft + coverW * (1 + 0.42 * near + 0.28 * (d - near));
+    final left = right - coverW;
+    final scale = (1 - 0.07 * d).clamp(0.75, 1.0);
     final opacity = (3.5 - d).clamp(0.0, 1.0);
-    return (left: left, scale: scale, angle: -0.55 * near, opacity: opacity);
+    return (left: left, scale: scale, angle: 0.75 * near, opacity: opacity);
   }
 
   Widget _positioned(double d, _WeekRead r, double baseLeft, double coverW, double coverH) {
@@ -491,7 +493,7 @@ class _CoverFlowState extends State<_CoverFlow> {
       child: Opacity(
         opacity: l.opacity,
         child: Transform(
-          alignment: Alignment.centerLeft,
+          alignment: Alignment.centerRight,
           transform: Matrix4.identity()
             ..setEntry(3, 2, 0.0012)
             ..rotateY(l.angle)
@@ -510,8 +512,8 @@ class _CoverFlowState extends State<_CoverFlow> {
     for (final i in candidates) {
       final l = _layout(i - page, baseLeft, coverW);
       if (l.opacity <= 0) continue;
-      final w = coverW * l.scale * (i - page > 0 ? 0.75 : 1);
-      final rect = Rect.fromLTWH(l.left, 8, w, coverH);
+      final w = coverW * l.scale * (i - page > 0 ? 0.6 : 1);
+      final rect = Rect.fromLTWH(l.left + coverW - w, 8, w, coverH);
       if (!rect.contains(pos)) continue;
       if (i == _current) {
         final item = widget.reads[i].item;
