@@ -159,7 +159,7 @@ class _QuoteSelectionLayerState extends State<QuoteSelectionLayer> {
   }
 
   Widget _toolbar(BuildContext context, List<Rect> rects, Size size) {
-    const height = 48.0, gap = 14.0;
+    const height = 60.0, gap = 16.0;
     final bounds = rects.reduce((a, b) => a.expandToInclude(b));
     final padding = MediaQuery.paddingOf(context);
     final minTop = padding.top + 8;
@@ -169,39 +169,42 @@ class _QuoteSelectionLayerState extends State<QuoteSelectionLayer> {
     // Centrada no trecho, sem sair da tela.
     final x = size.width <= 0 ? 0.0 : (bounds.center.dx / size.width * 2 - 1).clamp(-1.0, 1.0);
     return Positioned(
-      left: 8,
-      right: 8,
+      left: 12,
+      right: 12,
       top: clampedTop,
       height: height,
       child: Align(
         alignment: Alignment(x, 0),
         child: GlassSurface(
-          child: Material(
-            type: MaterialType.transparency,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _ToolbarButton(
-                  icon: Icons.copy_rounded,
-                  label: 'Copiar',
-                  onTap: () {
-                    Clipboard.setData(ClipboardData(text: _sel.text));
-                    widget.onDismiss();
-                  },
-                ),
-                Container(
-                  width: 0.8,
-                  height: 22,
-                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.15),
-                ),
-                _ToolbarButton(
-                  key: const Key('quote-create-post'),
-                  icon: Icons.format_quote_rounded,
-                  label: 'Criar post',
-                  strong: true,
-                  onTap: () => widget.onCreatePost(_sel.text),
-                ),
-              ],
+          child: SizedBox(
+            height: height,
+            child: Material(
+              type: MaterialType.transparency,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _ToolbarButton(
+                    icon: Icons.copy_rounded,
+                    label: 'Copiar',
+                    onTap: () {
+                      Clipboard.setData(ClipboardData(text: _sel.text));
+                      widget.onDismiss();
+                    },
+                  ),
+                  Container(
+                    width: 0.8,
+                    height: 28,
+                    color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.15),
+                  ),
+                  _ToolbarButton(
+                    key: const Key('quote-create-post'),
+                    icon: Icons.format_quote_rounded,
+                    label: 'Criar post',
+                    strong: true,
+                    onTap: () => widget.onCreatePost(_sel.text),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -225,17 +228,17 @@ class _ToolbarButton extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(999),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18),
+        padding: const EdgeInsets.symmetric(horizontal: 24),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 18, color: scheme.onSurface),
-            const SizedBox(width: 6),
+            Icon(icon, size: 24, color: scheme.onSurface),
+            const SizedBox(width: 8),
             Text(
               label,
               style: TextStyle(
                 color: scheme.onSurface,
-                fontSize: 14,
+                fontSize: 17,
                 fontWeight: strong ? FontWeight.w700 : FontWeight.w500,
               ),
             ),
