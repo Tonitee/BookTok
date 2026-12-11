@@ -276,8 +276,22 @@ void main() {
     expect(guidedSteps(layout, GuidedMode.panels), hasLength(3));
     final steps = guidedSteps(layout, GuidedMode.panelsAndBalloons);
     expect(steps, hasLength(4));
-    expect(steps[0].area, 1);
-    expect(steps[2].centerX, closeTo(0.2, 0.001));
+    expect(steps[0].view.area, 1);
+    expect(steps[2].view.centerX, closeTo(0.2, 0.001));
+    expect(steps.every((s) => s.popup == null), isTrue);
+  });
+
+  test('passos no destaque: página parada e um destaque por texto', () {
+    const layout = PageLayout(aspectRatio: 0.66, panels: [
+      Panel(NRect(0, 0, 1, 0.5), [NRect(0.1, 0.1, 0.3, 0.15), NRect(0.6, 0.3, 0.9, 0.4)]),
+      Panel(NRect(0, 0.5, 1, 1)),
+      Panel(NRect(0, 0.5, 1, 1), [NRect(0.2, 0.7, 0.5, 0.8)]),
+    ]);
+    final steps = guidedSteps(layout, GuidedMode.textPopup);
+    expect(steps, hasLength(4));
+    expect(steps.every((s) => s.view.area == 1), isTrue);
+    expect(steps.first.popup, isNull);
+    expect([for (final s in steps.skip(1)) s.popup!.centerX], [closeTo(0.2, 0.001), closeTo(0.75, 0.001), closeTo(0.35, 0.001)]);
   });
 
   test('matriz centraliza o quadro na tela', () {
