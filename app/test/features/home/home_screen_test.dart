@@ -117,12 +117,20 @@ void main() {
     expect(detail().data, startsWith('Quarta'));
 
     // Carrossel: o mais recente primeiro; a semana passada e o item removido ficam de fora.
-    final carousel = find.byKey(const Key('week-reads'));
-    expect(find.descendant(of: carousel, matching: find.text('O Cortiço')), findsNothing);
-    final dom = tester.getTopLeft(find.descendant(of: carousel, matching: find.text('Dom Casmurro')));
-    final ira = tester.getTopLeft(find.descendant(of: carousel, matching: find.text('Iracema')));
-    expect(dom.dx, lessThan(ira.dx));
-    expect(find.text('30 min · hoje'), findsOneWidget);
-    expect(find.text('20 min · ontem'), findsOneWidget);
+    String title() => tester.widget<Text>(find.byKey(const Key('week-reads-title'))).data!;
+    String info() => tester.widget<Text>(find.byKey(const Key('week-reads-detail'))).data!;
+    expect(title(), 'Dom Casmurro');
+    expect(info(), '30 min esta semana · lido hoje');
+    expect(find.text('O Cortiço'), findsNothing);
+
+    await tester.drag(find.byType(PageView), const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    expect(title(), 'Iracema');
+    expect(info(), '20 min esta semana · lido ontem');
+
+    // Arrastar além do último não passa dele (só 2 itens na semana).
+    await tester.drag(find.byType(PageView), const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    expect(title(), 'Iracema');
   });
 }

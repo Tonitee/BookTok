@@ -318,74 +318,217 @@ class WeekReadsCarousel extends StatelessWidget {
             ),
           )
         else
-          SizedBox(
-            height: coverWidth * 1.5 + 92,
-            child: ListView.separated(
-              key: const Key('week-reads'),
-              scrollDirection: Axis.horizontal,
-              // Espaço extra embaixo/à direita para a sombra das capas não ser cortada.
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
-              clipBehavior: Clip.none,
-              itemCount: reads.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 20),
-              itemBuilder: (context, i) =>
-                  _WeekReadCard(item: reads[i].item, read: reads[i].read, cover: library, now: profile.clock()),
-            ),
-          ),
+          _CoverFlow(key: const Key('week-reads'), reads: reads, library: library, now: profile.clock()),
       ],
     );
   }
 }
 
-class _WeekReadCard extends StatelessWidget {
-  const _WeekReadCard({required this.item, required this.read, required this.cover, required this.now});
+typedef _WeekRead = ({LibraryItem item, ItemReadingTime read});
 
-  final LibraryItem item;
-  final ItemReadingTime read;
-  final LibraryController cover;
+/// Carrossel de capas: a atual grande no centro e as próximas encolhendo em
+/// perspectiva atrás dela, com pontinhos e o título da atual embaixo.
+class _CoverFlow extends StatefulWidget {
+  const _CoverFlow({super.key, required this.reads, required this.library, required this.now});
+
+  final List<_WeekRead> reads;
+  final LibraryController library;
   final DateTime now;
 
-  String get _when {
-    final diff = dayOf(now).difference(dayOf(read.lastRead)).inDays;
-    return switch (diff) {
-      0 => 'hoje',
-      1 => 'ontem',
-      _ => _weekdayNames[read.lastRead.weekday % 7].toLowerCase(),
-    };
+  @override
+  State<_CoverFlow> createState() => _CoverFlowState();
+}
+
+class _CoverFlowState extends State<_CoverFlow> {
+  final _controller = PageController(viewportFraction: 0.5);
+  int _current = 0;
+
+  @override
+  void didUpdateWidget(_CoverFlow old) {
+    super.didUpdateWidget(old);
+    // A ordem muda quando se lê outro item: volta para o mais recente.
+    if (old.reads.isNotEmpty &&
+        widget.reads.isNotEmpty &&
+        old.reads.first.item.id != widget.reads.first.item.id &&
+        _controller.hasClients) {
+      _controller.jumpToPage(0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  double get _page {
+    if (_controller.hasClients && _controller.position.haveDimensions) return _controller.page ?? 0;
+    return _current.toDouble();
   }
 
   @override
   Widget build(BuildContext context) {
+    final reads = widget.reads;
     final theme = Theme.of(context);
-    final progress = item.progress?.fraction;
-    const width = WeekReadsCarousel.coverWidth;
-    return SizedBox(
-      width: width,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => openReader(context, item),
-        onLongPress: () => showItemDetails(context, item),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              width: width,
-              height: width * 1.5,
-              child: BookCover(item: item, cover: cover.coverFor(item)),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(height: 5, child: progress != null && progress > 0 ? FloatingProgressBar(value: progress) : null),
-            const SizedBox(height: 8),
-            Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleSmall),
-            Text(
-              '${formatDuration(read.time)} · $_when',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-            ),
-          ],
+    final scheme = theme.colorScheme;
+    final current = reads[_current.clamp(0, reads.length - 1)];
+
+    return Column(
+      children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            final coverW = (width * 0.46).clamp(120.0, 240.0);
+            final coverH = coverW * 1.5;
+            final baseLeft = (width - coverW) / 2 - coverW * 0.12;
+            return SizedBox(
+              height: coverH + 28,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapUp: (d) => _tap(d.localPosition, baseLeft, coverW, coverH, open: true),
+                onLongPressStart: (d) => _tap(d.localPosition, baseLeft, coverW, coverH, open: false),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    AnimatedBuilder(
+                      animation: _controller,
+                      builder: (context, _) {
+                        final page = _page;
+                        // Desenha das mais distantes para a mais próxima, que fica por cima.
+                        final order = [for (var i = 0; i < reads.length; i++) i]
+                          ..removeWhere((i) => (i - page) < -1 || (i - page) > 3.5)
+                          ..sort((a, b) => (b - page).abs().compareTo((a - page).abs()));
+                        return Stack(
+                          clipBehavior: Clip.none,
+                          children: [for (final i in order) _positioned(i - page, reads[i], baseLeft, coverW, coverH)],
+                        );
+                      },
+                    ),
+                    // Só para o gesto de arrastar e o encaixe em cada capa.
+                    Positioned.fill(
+                      child: PageView.builder(
+                        controller: _controller,
+                        itemCount: reads.length,
+                        onPageChanged: (i) => setState(() => _current = i),
+                        itemBuilder: (_, _) => const SizedBox.expand(),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+        if (reads.length > 1) ...[
+          const SizedBox(height: 6),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (var i = 0; i < reads.length; i++)
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: i == _current ? scheme.onSurface : scheme.onSurface.withValues(alpha: 0.3),
+                  ),
+                ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 14),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 32),
+          child: Column(
+            children: [
+              Text(
+                current.item.title,
+                key: const Key('week-reads-title'),
+                maxLines: 2,
+                textAlign: TextAlign.center,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: 2),
+              Text(
+                '${formatDuration(current.read.time)} esta semana · ${_when(current.read.lastRead)}',
+                key: const Key('week-reads-detail'),
+                style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+              if (current.item.progress?.fraction case final p? when p > 0) ...[
+                const SizedBox(height: 10),
+                SizedBox(width: 140, height: 5, child: FloatingProgressBar(value: p)),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Posição de uma capa a [d] páginas da atual (negativo = já passou).
+  ({double left, double scale, double angle, double opacity}) _layout(double d, double baseLeft, double coverW) {
+    if (d <= 0) {
+      // Sai pela esquerda, sumindo.
+      return (left: baseLeft + d * coverW * 1.1, scale: 1, angle: 0, opacity: (1 + d).clamp(0.0, 1.0));
+    }
+    final near = d.clamp(0.0, 1.0);
+    final left = baseLeft + coverW * (0.72 * near + 0.34 * (d - near));
+    final scale = (1 - 0.1 * d).clamp(0.7, 1.0);
+    final opacity = (3.5 - d).clamp(0.0, 1.0);
+    return (left: left, scale: scale, angle: -0.55 * near, opacity: opacity);
+  }
+
+  Widget _positioned(double d, _WeekRead r, double baseLeft, double coverW, double coverH) {
+    final l = _layout(d, baseLeft, coverW);
+    return Positioned(
+      left: l.left,
+      top: 8 + coverH * (1 - l.scale) / 2,
+      width: coverW,
+      height: coverH,
+      child: Opacity(
+        opacity: l.opacity,
+        child: Transform(
+          alignment: Alignment.centerLeft,
+          transform: Matrix4.identity()
+            ..setEntry(3, 2, 0.0012)
+            ..rotateY(l.angle)
+            ..scaleByDouble(l.scale, l.scale, 1, 1),
+          child: BookCover(item: r.item, cover: widget.library.coverFor(r.item)),
         ),
       ),
     );
+  }
+
+  /// Toque na capa atual abre o leitor; numa das próximas, traz ela para o centro.
+  void _tap(Offset pos, double baseLeft, double coverW, double coverH, {required bool open}) {
+    final page = _page;
+    final candidates = [for (var i = 0; i < widget.reads.length; i++) i]
+      ..sort((a, b) => (a - page).abs().compareTo((b - page).abs()));
+    for (final i in candidates) {
+      final l = _layout(i - page, baseLeft, coverW);
+      if (l.opacity <= 0) continue;
+      final w = coverW * l.scale * (i - page > 0 ? 0.75 : 1);
+      final rect = Rect.fromLTWH(l.left, 8, w, coverH);
+      if (!rect.contains(pos)) continue;
+      if (i == _current) {
+        final item = widget.reads[i].item;
+        open ? openReader(context, item) : showItemDetails(context, item);
+      } else {
+        _controller.animateToPage(i, duration: const Duration(milliseconds: 350), curve: Curves.easeOutCubic);
+      }
+      return;
+    }
+  }
+
+  String _when(DateTime lastRead) {
+    final diff = dayOf(widget.now).difference(dayOf(lastRead)).inDays;
+    return switch (diff) {
+      0 => 'lido hoje',
+      1 => 'lido ontem',
+      _ => 'lido ${_weekdayNames[lastRead.weekday % 7].toLowerCase()}',
+    };
   }
 }
