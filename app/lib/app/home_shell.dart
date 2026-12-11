@@ -3,8 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../features/catalog/ui/catalog_screen.dart';
 import '../features/library/ui/library_screen.dart';
 import '../features/profile/ui/profile_screen.dart';
+import 'floating_nav_bar.dart';
 
-/// Navegação principal do app: biblioteca, catálogo e perfil.
+/// Navegação principal do app: biblioteca, catálogo e perfil, num menu flutuante.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
@@ -17,6 +18,12 @@ class _HomeShellState extends State<HomeShell> {
 
   static const _profileTab = 2;
 
+  static const _items = [
+    FloatingNavItem(icon: Icons.local_library_outlined, selectedIcon: Icons.local_library, label: 'Biblioteca'),
+    FloatingNavItem(icon: Icons.travel_explore_outlined, selectedIcon: Icons.travel_explore, label: 'Catálogo'),
+    FloatingNavItem(icon: Icons.person_outline, selectedIcon: Icons.person, label: 'Perfil'),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final pages = <Widget>[
@@ -24,28 +31,15 @@ class _HomeShellState extends State<HomeShell> {
       const CatalogScreen(),
       const ProfileScreen(),
     ];
+    // extendBody: o conteúdo passa por trás do menu (o vidro desfoca o que rola embaixo)
+    // e as telas recebem a altura do menu em MediaQuery.padding.bottom.
     return Scaffold(
+      extendBody: true,
       body: IndexedStack(index: _index, children: pages),
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: FloatingNavBar(
+        items: _items,
         selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.local_library_outlined),
-            selectedIcon: Icon(Icons.local_library),
-            label: 'Biblioteca',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.travel_explore_outlined),
-            selectedIcon: Icon(Icons.travel_explore),
-            label: 'Catálogo',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
-            label: 'Perfil',
-          ),
-        ],
+        onSelected: (i) => setState(() => _index = i),
       ),
     );
   }

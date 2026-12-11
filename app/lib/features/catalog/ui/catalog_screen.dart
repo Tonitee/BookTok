@@ -154,7 +154,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
     }
     return GridView.builder(
       controller: _scroll,
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.paddingOf(context).bottom),
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: 180,
         childAspectRatio: 0.5,
