@@ -2,17 +2,22 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/backend_client.dart';
+import '../../../core/ui/glass.dart';
+import '../../profile/domain/reading_stats.dart';
+import '../../profile/profile_controller.dart';
 import '../domain/book_format.dart';
 import '../domain/library_item.dart';
 import '../../reader/reader_launcher.dart';
 import '../library_controller.dart';
-import 'library_item_card.dart';
+import 'book_cover.dart';
 
 Future<void> showItemDetails(BuildContext context, LibraryItem item) {
   return showModalBottomSheet<void>(
     context: context,
-    showDragHandle: true,
     isScrollControlled: true,
+    // A folha é de vidro e flutua com margem; o fundo do modal fica transparente.
+    backgroundColor: Colors.transparent,
+    elevation: 0,
     builder: (_) => ChangeNotifierProvider.value(
       value: context.read<LibraryController>(),
       child: _ItemDetails(item: item),
@@ -30,99 +35,148 @@ class _ItemDetails extends StatelessWidget {
     final controller = context.read<LibraryController>();
     final theme = Theme.of(context);
 
+    final scheme = theme.colorScheme;
+    final muted = scheme.onSurfaceVariant;
+    final progress = item.progress?.fraction;
+    // Tempo e páginas gravados pelo leitor para este livro (sessões do Perfil).
+    final stats = context.watch<ProfileController?>()?.stats;
+    final readTime = stats?.totalForItem(item.id) ?? Duration.zero;
+    final readPages = stats?.pagesForItem(item.id) ?? 0;
+
+    Widget action(IconData icon, String label, VoidCallback onTap, {Color? color}) => Expanded(
+      child: Material(
+        color: scheme.surfaceContainerHigh.withValues(alpha: 0.8),
+        shape: const StadiumBorder(),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            height: 46,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 18, color: color ?? scheme.onSurface),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    label,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelLarge?.copyWith(color: color ?? scheme.onSurface),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        padding: const EdgeInsets.all(8),
+        child: GlassSurface(
+          borderRadius: BorderRadius.circular(32),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SizedBox(
-                  width: 96,
-                  height: 144,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: CoverImage(item: item, cover: controller.coverFor(item)),
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: muted.withValues(alpha: 0.5),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
                   ),
                 ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(item.title, style: theme.textTheme.titleLarge),
-                      if (item.author != null) ...[
-                        const SizedBox(height: 4),
-                        Text(item.author!, style: theme.textTheme.bodyMedium),
-                      ],
-                      const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 4,
+                const SizedBox(height: 18),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(width: 96, height: 144, child: BookCover(item: item, cover: controller.coverFor(item))),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          FormatBadge(format: item.format),
-                          Text(formatBytes(item.sizeBytes), style: theme.textTheme.bodySmall),
-                          Text('Adicionado em ${formatDate(item.addedAt)}', style: theme.textTheme.bodySmall),
+                          Text(
+                            item.title,
+                            style: theme.textTheme.titleLarge?.copyWith(fontFamily: serifFamily, fontWeight: FontWeight.w700),
+                          ),
+                          if (item.author != null) ...[
+                            const SizedBox(height: 2),
+                            Text(item.author!, style: theme.textTheme.bodyMedium?.copyWith(color: muted)),
+                          ],
+                          const SizedBox(height: 10),
+                          Text(
+                            '${item.format.label} · ${formatBytes(item.sizeBytes)} · adicionado em ${formatDate(item.addedAt)}',
+                            style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                          ),
+                          if (progress != null && progress > 0) ...[
+                            const SizedBox(height: 14),
+                            FloatingProgressBar(value: progress),
+                            const SizedBox(height: 6),
+                            Text(
+                              '${(progress * 100).round()}% lido',
+                              style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                            ),
+                          ],
+                          const SizedBox(height: 10),
+                          Row(
+                            key: const Key('item-reading-time'),
+                            children: [
+                              Icon(Icons.schedule, size: 16, color: muted),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  readTime < const Duration(minutes: 1)
+                                      ? 'Nenhum tempo de leitura ainda'
+                                      : [
+                                          '${formatDuration(readTime)} de leitura',
+                                          if (readPages > 0) '$readPages ${readPages == 1 ? 'página' : 'páginas'}',
+                                        ].join(' · '),
+                                  style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                                ),
+                              ),
+                            ],
+                          ),
                         ],
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        item.originalName,
-                        style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                FilledButton(
+                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52), shape: const StadiumBorder()),
+                  onPressed: () {
+                    Navigator.pop(context);
+                    openReader(context, item);
+                  },
+                  child: Text(item.progress == null ? 'Ler' : 'Continuar lendo'),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    if (item.format == BookFormat.pdf) ...[
+                      action(Icons.transform, 'EPUB', () => _convertToEpub(context, controller)),
+                      const SizedBox(width: 8),
                     ],
-                  ),
+                    action(Icons.edit_outlined, 'Renomear', () => _rename(context, controller)),
+                    const SizedBox(width: 8),
+                    action(Icons.delete_outline, 'Remover', () => _remove(context, controller), color: scheme.error),
+                  ],
                 ),
               ],
             ),
-            const SizedBox(height: 24),
-            FilledButton.icon(
-              onPressed: () {
-                Navigator.pop(context);
-                openReader(context, item);
-              },
-              icon: const Icon(Icons.chrome_reader_mode_outlined),
-              label: Text(item.progress == null
-                  ? 'Ler'
-                  : 'Continuar (${(item.progress!.fraction * 100).round()}%)'),
-            ),
-            if (item.format == BookFormat.pdf) ...[
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: () => _convertToEpub(context, controller),
-                icon: const Icon(Icons.transform),
-                label: const Text('Converter para EPUB'),
-              ),
-            ],
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _rename(context, controller),
-                    icon: const Icon(Icons.edit_outlined),
-                    label: const Text('Renomear'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _remove(context, controller),
-                    style: OutlinedButton.styleFrom(foregroundColor: theme.colorScheme.error),
-                    icon: const Icon(Icons.delete_outline),
-                    label: const Text('Remover'),
-                  ),
-                ),
-              ],
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
+
 
   Future<void> _rename(BuildContext context, LibraryController controller) async {
     final textController = TextEditingController(text: item.title);

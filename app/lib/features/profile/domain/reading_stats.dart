@@ -91,6 +91,11 @@ class ReadingStats {
   /// Páginas lidas num dia (contadas no dia em que o trecho começou).
   int pagesOnDay(DateTime day) => _pagesByDay[dayOf(day)] ?? 0;
 
+  /// Páginas lidas em `[from, to)` (pelo início de cada trecho).
+  int pagesBetween(DateTime from, DateTime to) => sessions
+      .where((s) => !s.start.isBefore(from) && s.start.isBefore(to))
+      .fold(0, (a, s) => a + s.pages);
+
   /// Se o dia cumpriu a [goal].
   bool goalMetOn(DateTime day, DailyGoal goal) => goal.metBy(onDay(day), pagesOnDay(day));
 
@@ -153,6 +158,15 @@ class ReadingStats {
   /// Tempo total por item, desde sempre.
   Duration totalForItem(String itemId) =>
       sessions.where((s) => s.itemId == itemId).fold(Duration.zero, (a, s) => a + s.duration);
+
+  /// Dias com leitura (início do dia, horário local).
+  Iterable<DateTime> get readingDays => _byDay.keys;
+
+  /// Primeiro dia com leitura, ou `null` sem sessões.
+  DateTime? get firstDay => _byDay.keys.fold<DateTime?>(null, (a, d) => a == null || d.isBefore(a) ? d : a);
+
+  /// Páginas lidas no item, desde sempre.
+  int pagesForItem(String itemId) => sessions.where((s) => s.itemId == itemId).fold(0, (a, s) => a + s.pages);
 
   /// Ofensiva: dias seguidos cumprindo a [goal], terminando hoje. Se hoje a
   /// meta ainda não foi cumprida, a sequência que terminou ontem continua valendo.

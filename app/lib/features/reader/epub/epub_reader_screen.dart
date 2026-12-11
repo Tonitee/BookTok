@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/app_settings.dart';
+import '../../../core/ui/glass.dart';
 import '../../library/domain/library_item.dart';
 import '../../library/domain/reading_progress.dart';
 import '../../profile/ui/reading_time_tracker.dart';
@@ -490,7 +491,10 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
   void _showAppearance() {
     showModalBottomSheet<void>(
       context: context,
-      showDragHandle: true,
+      // Painel de vidro flutuando acima da ilha do leitor; o texto continua visível.
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.transparent,
+      elevation: 0,
       builder: (ctx) =>
           ChangeNotifierProvider.value(value: context.read<AppSettings>(), child: const _AppearanceSheet()),
     );
@@ -503,38 +507,100 @@ class _AppearanceSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<AppSettings>();
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final muted = scheme.onSurfaceVariant;
+    final label = theme.textTheme.bodySmall?.copyWith(color: muted);
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
+        // Fica logo acima da ilha de controles do leitor.
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 96),
+        child: GlassSurface(
+          borderRadius: BorderRadius.circular(28),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Tamanho do texto'),
-                const Spacer(),
-                IconButton(
-                  onPressed: () => settings.setFontScale(settings.fontScale - 0.1),
-                  icon: const Icon(Icons.text_decrease),
+                Text('Tema', style: label),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    for (final (i, t) in ReaderTheme.values.indexed) ...[
+                      if (i > 0) const SizedBox(width: 10),
+                      Expanded(child: _ThemeSwatch(theme: t, selected: settings.readerTheme == t)),
+                    ],
+                  ],
                 ),
-                Text('${(settings.fontScale * 100).round()}%'),
-                IconButton(
-                  onPressed: () => settings.setFontScale(settings.fontScale + 0.1),
-                  icon: const Icon(Icons.text_increase),
+                const SizedBox(height: 16),
+                Text('Tamanho do texto · ${(settings.fontScale * 100).round()}%', style: label),
+                Row(
+                  children: [
+                    Text('A', style: TextStyle(fontFamily: serifFamily, fontSize: 13, color: scheme.onSurface)),
+                    Expanded(
+                      child: Slider(
+                        value: settings.fontScale.clamp(0.7, 2.0),
+                        min: 0.7,
+                        max: 2.0,
+                        divisions: 13,
+                        onChanged: settings.setFontScale,
+                      ),
+                    ),
+                    Text('A', style: TextStyle(fontFamily: serifFamily, fontSize: 22, color: scheme.onSurface)),
+                  ],
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            SegmentedButton<ReaderTheme>(
-              segments: const [
-                ButtonSegment(value: ReaderTheme.light, label: Text('Claro')),
-                ButtonSegment(value: ReaderTheme.sepia, label: Text('Sépia')),
-                ButtonSegment(value: ReaderTheme.dark, label: Text('Escuro')),
-              ],
-              selected: {settings.readerTheme},
-              onSelectionChanged: (s) => settings.setReaderTheme(s.first),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Amostra de um tema do leitor: a cor da página com o nome em serifa.
+class _ThemeSwatch extends StatelessWidget {
+  const _ThemeSwatch({required this.theme, required this.selected});
+
+  final ReaderTheme theme;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = _ReaderColors.of(theme);
+    final scheme = Theme.of(context).colorScheme;
+    final name = switch (theme) {
+      ReaderTheme.light => 'Claro',
+      ReaderTheme.sepia => 'Sépia',
+      ReaderTheme.dark => 'Escuro',
+    };
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: GestureDetector(
+        onTap: () => context.read<AppSettings>().setReaderTheme(theme),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          height: 48,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: colors.background,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: selected ? scheme.primary : scheme.onSurface.withValues(alpha: 0.12),
+              width: selected ? 2 : 1,
             ),
-          ],
+          ),
+          child: Text(
+            name,
+            style: TextStyle(
+              fontFamily: serifFamily,
+              fontSize: 14,
+              color: colors.text,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+            ),
+          ),
         ),
       ),
     );

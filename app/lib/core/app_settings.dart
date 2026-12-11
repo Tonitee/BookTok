@@ -28,6 +28,7 @@ class AppSettings extends ChangeNotifier {
   static const _kReminderMinutes = 'profile.reminderMinutes';
   static const _kReminderSkip = 'profile.reminderSkipIfGoalMet';
   static const _kSeenAchievements = 'profile.seenAchievements';
+  static const _kProfileName = 'profile.name';
 
   /// Endereço padrão do backend em desenvolvimento. No emulador Android,
   /// `10.0.2.2` aponta para o computador.
@@ -96,6 +97,14 @@ class AppSettings extends ChangeNotifier {
 
   Future<void> setDailyGoalMinutes(int value) async {
     await _prefs.setInt(_kDailyGoal, value.clamp(0, 600));
+    notifyListeners();
+  }
+
+  /// Nome mostrado no cartão do Perfil (vazio = ainda não escolhido).
+  String get profileName => _prefs.getString(_kProfileName) ?? '';
+
+  Future<void> setProfileName(String value) async {
+    await _prefs.setString(_kProfileName, value.trim());
     notifyListeners();
   }
 
