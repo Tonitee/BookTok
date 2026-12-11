@@ -44,15 +44,28 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
   int _page = 0;
   bool _measureScheduled = false;
 
-  /// Para onde ir assim que o capítulo for medido.
-  double? _pendingFraction;
+  /// Onde o leitor está no capítulo. É a fonte da verdade: toda vez que o
+  /// capítulo é medido de novo (o HTML terminou de montar, uma imagem
+  /// carregou, a fonte mudou, a tela girou) a página é recalculada a partir
+  /// daqui, em vez de a partir de pixels que já não valem.
+  _Position _position = const _Position();
   String? _pendingAnchor;
-  bool _pendingLast = false;
+
+  /// Só grava depois que o usuário navegou; abrir e fechar não pode apagar
+  /// a posição salva.
+  bool _moved = false;
+  late final AppLifecycleListener _lifecycle;
+
+  String? _html;
+  int _htmlChapter = -1;
 
   @override
   void initState() {
     super.initState();
     _library = context.read<LibraryController>();
+    // Sair do app (ou ele ser encerrado em segundo plano) não passa pelo
+    // dispose: grava ao esconder.
+    _lifecycle = AppLifecycleListener(onHide: _saveProgress);
     _open();
   }
 
@@ -64,7 +77,7 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
         _doc = doc;
         if (progress != null && progress.total == doc.chapterCount) {
           _chapter = progress.position.clamp(0, doc.chapterCount - 1);
-          _pendingFraction = progress.offset;
+          _position = _Position(text: progress.textOffset, fraction: progress.offset);
         }
       });
     } catch (e) {
@@ -76,6 +89,7 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
   void dispose() {
     _saveDebounce?.cancel();
     _saveProgress();
+    _lifecycle.dispose();
     _scroll.dispose();
     _focus.dispose();
     super.dispose();
@@ -83,17 +97,55 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
 
   void _saveProgress() {
     final doc = _doc;
-    if (doc == null) return;
-    final fraction = _contentHeight <= 0 ? 0.0 : (_starts[_page] / _contentHeight).clamp(0.0, 1.0);
+    if (doc == null || !_moved) return;
+    var position = _position;
+    if (position.last) position = _positionOfPage(_page) ?? const _Position();
+    // Fim da página atual: chegar à última página do livro conta como 100%.
+    final end = _contentHeight <= 0
+        ? 1.0
+        : (_page + 1 < _starts.length ? _starts[_page + 1] / _contentHeight : 1.0).clamp(0.0, 1.0);
     _library.saveProgress(
       widget.item,
-      ReadingProgress(position: _chapter, total: doc.chapterCount, offset: fraction, updatedAt: DateTime.now()),
+      ReadingProgress(
+        position: _chapter,
+        total: doc.chapterCount,
+        offset: position.fraction,
+        textOffset: position.text,
+        percent: doc.bookFraction(_chapter, end),
+        updatedAt: DateTime.now(),
+      ),
     );
+  }
+
+  /// Posição do topo da [page] na medição atual.
+  _Position? _positionOfPage(int page) {
+    final box = _contentKey.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize || _starts.isEmpty) return null;
+    final y = _starts[page.clamp(0, _starts.length - 1)];
+    final height = box.size.height;
+    return _Position(text: textOffsetAt(box, y), fraction: height <= 0 ? 0 : (y / height).clamp(0.0, 1.0));
+  }
+
+  /// O usuário foi para outro lugar: essa passa a ser a posição.
+  void _markMoved() {
+    _position = _positionOfPage(_page) ?? _position;
+    _moved = true;
+    _scheduleSave();
   }
 
   void _scheduleSave() {
     _saveDebounce?.cancel();
     _saveDebounce = Timer(const Duration(milliseconds: 800), _saveProgress);
+  }
+
+  /// HTML do capítulo atual, montado uma vez por capítulo (as imagens vêm
+  /// embutidas em base64, refazer a cada build custa caro).
+  String _chapterHtml(EpubDocument doc) {
+    if (_htmlChapter != _chapter || _html == null) {
+      _html = doc.chapterHtml(_chapter);
+      _htmlChapter = _chapter;
+    }
+    return _html!;
   }
 
   // ---------- Paginação ----------
@@ -115,17 +167,15 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
     final height = box.size.height;
     final starts = pageStarts(collectSpans(box), height, _pageHeight);
 
+    final position = _position;
     int page;
     if (height <= 0) {
       page = 0;
-    } else if (_pendingLast) {
+    } else if (position.last) {
       page = starts.length - 1;
-      _pendingLast = false;
-    } else if (_pendingFraction != null) {
-      page = pageAt(starts, _pendingFraction! * height);
-      _pendingFraction = null;
     } else {
-      page = pageAt(starts, _scroll.hasClients ? _scroll.offset : 0);
+      final y = position.text == null ? null : yForTextOffset(box, position.text!);
+      page = pageAt(starts, y ?? position.fraction * height);
     }
 
     final changed = !listEquals(starts, _starts) || page != _page || height != _contentHeight;
@@ -142,8 +192,14 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
 
   Future<void> _goToAnchor(String anchor) async {
     final found = await _htmlKey.currentState?.scrollToAnchor(anchor) ?? false;
-    if (!found || !mounted || !_scroll.hasClients) return;
+    if (!mounted) return;
+    if (!found || !_scroll.hasClients) {
+      // O HTML pode ainda estar montando: tenta de novo na próxima medição.
+      _pendingAnchor ??= anchor;
+      return;
+    }
     _showPage(pageAt(_starts, _scroll.offset));
+    _markMoved();
   }
 
   void _showPage(int page) {
@@ -154,7 +210,7 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
 
   void _goToPage(int page) {
     _showPage(page);
-    _scheduleSave();
+    _markMoved();
   }
 
   void _next() {
@@ -183,11 +239,11 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
       _chapter = index;
       _page = 0;
       _starts = const [0];
-      _pendingFraction = null;
+      _position = last ? const _Position(last: true) : const _Position(text: 0);
       _pendingAnchor = anchor;
-      _pendingLast = last;
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
+    _moved = true;
     _scheduleSave();
   }
 
@@ -325,7 +381,7 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
                                 child: KeyedSubtree(
                                   key: _contentKey,
                                   child: HtmlWidget(
-                                    doc.chapterHtml(_chapter),
+                                    _chapterHtml(doc),
                                     key: _htmlKey,
                                     textStyle: TextStyle(
                                       fontSize: 18 * settings.fontScale,
@@ -481,4 +537,15 @@ class _TopClipper extends CustomClipper<Rect> {
 
   @override
   bool shouldReclip(_TopClipper old) => old.height != height;
+}
+
+/// Lugar dentro de um capítulo: o caractere no topo da página ([text]) e,
+/// para capítulos sem texto (só imagens), a fração da altura ([fraction]).
+/// [last] é "a última página", usado ao voltar do capítulo seguinte.
+class _Position {
+  const _Position({this.text, this.fraction = 0, this.last = false});
+
+  final int? text;
+  final double fraction;
+  final bool last;
 }

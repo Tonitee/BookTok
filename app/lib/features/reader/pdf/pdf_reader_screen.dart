@@ -22,6 +22,7 @@ class PdfReaderScreen extends StatefulWidget {
 class _PdfReaderScreenState extends State<PdfReaderScreen> {
   final _controller = PdfViewerController();
   late final LibraryController _library;
+  late final AppLifecycleListener _lifecycle;
   late final int _initialPage;
   int _page = 1;
   int _pageCount = 0;
@@ -33,6 +34,9 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
   void initState() {
     super.initState();
     _library = context.read<LibraryController>();
+    // Sair do app (ou ele ser encerrado em segundo plano) não passa pelo
+    // dispose: grava ao esconder.
+    _lifecycle = AppLifecycleListener(onHide: _saveProgress);
     _initialPage = (widget.item.progress?.position ?? 0) + 1;
     _page = _initialPage;
   }
@@ -41,6 +45,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
   void dispose() {
     _saveDebounce?.cancel();
     _saveProgress();
+    _lifecycle.dispose();
     super.dispose();
   }
 
@@ -48,7 +53,12 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
     if (_pageCount == 0) return;
     _library.saveProgress(
       widget.item,
-      ReadingProgress(position: _page - 1, total: _pageCount, updatedAt: DateTime.now()),
+      ReadingProgress(
+        position: _page - 1,
+        total: _pageCount,
+        percent: _page / _pageCount,
+        updatedAt: DateTime.now(),
+      ),
     );
   }
 

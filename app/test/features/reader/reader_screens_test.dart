@@ -141,6 +141,95 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   });
 
+  testWidgets('EPUB reabre na página onde parou, mesmo com capítulo grande e depois de mudar a fonte', (tester) async {
+    // Mais de 10 mil caracteres: o HTML é montado de forma assíncrona, e a
+    // primeira medição acontece antes do texto existir.
+    final long = List.generate(150, (i) => '<p>Parágrafo $i de um capítulo bem comprido, para ocupar várias telas.</p>').join();
+    expect(long.length, greaterThan(10000));
+    var item = await import(tester, writeEpub(sources, 'grande.epub', chapter1Extra: long));
+
+    String footer() => tester.widget<Text>(find.textContaining(RegExp(r'^\d+ de \d+$'))).data!;
+    Future<void> open() async {
+      await tester.pumpWidget(host(EpubReaderScreen(key: UniqueKey(), item: item, filePath: library.fileFor(item).path)));
+      await settleIo(tester);
+      await tester.pump(const Duration(milliseconds: 500));
+      await settleIo(tester);
+    }
+
+    /// Primeiro parágrafo que aparece inteiro na janela de leitura.
+    int firstVisible() {
+      final clip = tester.renderObject<RenderClipRect>(
+        find.descendant(of: find.byType(EpubReaderScreen), matching: find.byType(ClipRect)).first,
+      );
+      final window = MatrixUtils.transformRect(clip.getTransformTo(null), clip.clipper!.getClip(clip.size));
+      var best = 1 << 30;
+      for (final p in tester.renderObjectList<RenderParagraph>(find.textContaining('Parágrafo', findRichText: true))) {
+        final r = MatrixUtils.transformRect(p.getTransformTo(null), Offset.zero & p.size);
+        if (r.top >= window.top - 1 && r.bottom <= window.bottom + 1) {
+          final n = int.parse(RegExp(r'Parágrafo (\d+)').firstMatch(p.text.toPlainText())!.group(1)!);
+          if (n < best) best = n;
+        }
+      }
+      return best;
+    }
+
+    await open();
+    final size = tester.getSize(find.byType(EpubReaderScreen));
+    for (var i = 0; i < 5; i++) {
+      await tester.tapAt(Offset(size.width - 10, size.height / 2));
+      await tester.pump();
+    }
+    final page = footer();
+    final paragraph = firstVisible();
+    expect(page, startsWith('6 de '));
+
+    await tester.pumpWidget(const SizedBox());
+    await waitFor(tester, () => library.visibleItems.single.progress?.textOffset != null);
+    item = library.visibleItems.single;
+    final saved = item.progress!;
+    expect(saved.position, 0);
+    expect(saved.percent, isNotNull);
+    expect(saved.percent!, inExclusiveRange(0, 1));
+
+    // Abrir e fechar sem mexer não apaga a posição.
+    await open();
+    expect(footer(), page);
+    expect(firstVisible(), paragraph);
+    await tester.pumpWidget(const SizedBox());
+    await settleIo(tester);
+    expect(library.visibleItems.single.progress?.textOffset, saved.textOffset);
+
+    // Com a fonte maior as páginas mudam, mas o trecho continua o mesmo.
+    await tester.runAsync(() => settings.setFontScale(1.4));
+    await open();
+    expect(footer(), isNot(page));
+    expect(firstVisible(), inInclusiveRange(paragraph - 1, paragraph + 1));
+
+    await tester.pumpWidget(const SizedBox());
+    await settleIo(tester);
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('quadrinho reabre na página onde parou', (tester) async {
+    var item = await import(tester, writeCbz(sources, 'hq.cbz'));
+    await tester.pumpWidget(host(ComicReaderScreen(item: item)));
+    await tester.pump();
+    await tester.drag(find.byType(PageView), const Offset(-600, 0));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(PageView), const Offset(-600, 0));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox());
+    await waitFor(tester, () => library.visibleItems.single.progress?.position == 2);
+    item = library.visibleItems.single;
+    expect(item.progress!.fraction, 1.0);
+
+    await tester.pumpWidget(host(ComicReaderScreen(key: UniqueKey(), item: item)));
+    await tester.pump();
+    expect(tester.widget<PageView>(find.byType(PageView)).controller!.initialPage, 2);
+    await tester.pumpWidget(const SizedBox());
+    await settleIo(tester);
+  });
+
   testWidgets('leitor de quadrinhos abre as páginas e salva a posição', (tester) async {
     final item = await import(tester, writeCbz(sources, 'hq.cbz'));
     await tester.pumpWidget(host(ComicReaderScreen(item: item)));
