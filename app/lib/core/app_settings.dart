@@ -21,6 +21,7 @@ class AppSettings extends ChangeNotifier {
   static const _kComicRtl = 'comic.rightToLeft';
   static const _kGuided = 'comic.guided';
   static const _kGuidedBalloons = 'comic.guidedBalloons';
+  static const _kGuidedStyle = 'comic.guidedStyle';
   static const _kDailyGoal = 'profile.dailyGoalMinutes';
   static const _kReminders = 'profile.reminders';
   static const _kReminderMinutes = 'profile.reminderMinutes';
@@ -75,11 +76,17 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Na leitura guiada, também aproxima nos balões pequenos.
-  bool get guidedBalloons => _prefs.getBool(_kGuidedBalloons) ?? true;
+  /// Estilo da leitura guiada: 'popup' (texto ampliado por cima da página),
+  /// 'balloons' (quadros e textos) ou 'panels' (só quadros).
+  String get guidedStyle {
+    final style = _prefs.getString(_kGuidedStyle);
+    if (style != null) return style;
+    // Quem desligou os balões na versão antiga continua só com quadros.
+    return _prefs.getBool(_kGuidedBalloons) == false ? 'panels' : 'popup';
+  }
 
-  Future<void> setGuidedBalloons(bool value) async {
-    await _prefs.setBool(_kGuidedBalloons, value);
+  Future<void> setGuidedStyle(String value) async {
+    await _prefs.setString(_kGuidedStyle, value);
     notifyListeners();
   }
 

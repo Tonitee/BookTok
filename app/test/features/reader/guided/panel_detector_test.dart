@@ -120,17 +120,44 @@ void main() {
   });
 
   test('acha balões com texto dentro do quadro, na ordem', () {
-    final layout = detector.analyze(gridOf(page(
-      panels: [(20, 20, 580, 440), (20, 460, 580, 880)],
-      balloons: [(400, 150, 70, 45), (150, 90, 70, 45), (300, 650, 80, 50)],
-    )));
+    final image = page(panels: [(20, 20, 580, 440), (20, 460, 580, 880)]);
+    textBalloon(image, 420, 300, 120, 50, ['E AGORA,', 'O QUE FAZEMOS?']);
+    textBalloon(image, 170, 110, 120, 50, ['OLHA ALI', 'EM CIMA!']);
+    textBalloon(image, 300, 650, 130, 50, ['CORRAM!', 'AGORA MESMO!']);
+    final layout = detector.analyze(gridOf(image));
     expect(layout.panels, hasLength(2));
     final first = layout.panels[0].balloons;
     expect(first, hasLength(2));
     // O balão de cima à esquerda vem primeiro.
     expect(first[0].centerX, lessThan(first[1].centerX));
-    expect(first[0].centerY, closeTo(90 / 900, 0.03));
+    expect(first[0].centerY, closeTo(110 / 900, 0.03));
     expect(layout.panels[1].balloons, hasLength(1));
+  });
+
+  group('todo texto vira alvo', () {
+    img.Image panelPage() => page(panels: [(20, 20, 580, 880)]);
+
+    test('onomatopeia clara com contorno em fundo colorido', () {
+      final image = panelPage();
+      img.fillRect(image, x1: 23, y1: 23, x2: 577, y2: 877, color: img.ColorRgb8(120, 60, 140));
+      // Letras claras com contorno escuro, como um "WHUMP".
+      for (final (dx, dy) in [(-2, 0), (2, 0), (0, -2), (0, 2)]) {
+        img.drawString(image, 'BLAM', font: img.arial48, x: 200 + dx, y: 400 + dy, color: img.ColorRgb8(20, 10, 30));
+      }
+      img.drawString(image, 'BLAM', font: img.arial48, x: 200, y: 400, color: img.ColorRgb8(255, 200, 220));
+      final targets = balloonsOf(detector.analyze(gridOf(image)));
+      expect(targets, hasLength(1));
+      expect(targets.single.centerY, closeTo(425 / 900, 0.04));
+    });
+
+    test('texto claro numa tela escura', () {
+      final image = panelPage();
+      img.fillRect(image, x1: 150, y1: 300, x2: 450, y2: 600, color: img.ColorRgb8(10, 10, 10));
+      img.drawString(image, 'NAO ENTREGUE', font: img.arial14, x: 200, y: 440, color: img.ColorRgb8(230, 230, 230));
+      final targets = balloonsOf(detector.analyze(gridOf(image)));
+      expect(targets, hasLength(1));
+      expect(targets.single.centerX, closeTo(0.42, 0.06));
+    });
   });
 
   test('quadro sem balões não inventa balão', () {
@@ -195,6 +222,43 @@ void main() {
     });
   }
 
+  // Página real enviada pelo Antonio (print de tela do celular, com faixas
+  // pretas): 9 quadros, balões, onomatopeias (WHUMP, DEEEET) e texto numa
+  // tela de celular; camisa florida e multidão não podem virar alvo.
+  test('página real: zoom em todo texto, na ordem, e nada mais', () {
+    final bytes = File('test/fixtures/guided/pagina-real.jpg').readAsBytesSync();
+    final layout = detector.analyzeImageBytes(bytes);
+    expect(layout.panels, hasLength(9));
+    // Linhas e colunas da grade 3x3, na ordem de leitura.
+    for (var i = 0; i < 9; i++) {
+      expect((layout.panels[i].rect.centerX * 3).floor(), i % 3, reason: 'coluna do quadro $i');
+    }
+    expect([for (final p in layout.panels) p.balloons.length], [1, 2, 2, 1, 1, 1, 1, 1, 1]);
+
+    // Um ponto de cada texto (em fração da página), por quadro e na ordem.
+    const texts = [
+      [(0.217, 0.195)], // COME ON, MATT...
+      [(0.437, 0.229), (0.574, 0.288)], // MATT / mensagem
+      [(0.853, 0.172), (0.834, 0.21)], // 'SCUSE ME... / WHUMP
+      [(0.195, 0.408)], // PLEASE PICK UP...
+      [(0.518, 0.42), (0.58, 0.445)], // HI, YOU'VE REACHED... + DEEEET
+      [(0.829, 0.428), (0.885, 0.47)], // HEY, IT'S ME + BUT, UH...
+      [(0.103, 0.652), (0.173, 0.68)], // DEEET + SORRY TO BUG YOU...
+      [(0.493, 0.662)], // ...I'M STARTING TO GET A BIT WORRIED.
+      [(0.845, 0.78)], // CAN YOU LET ME KNOW...
+    ];
+    for (var i = 0; i < 9; i++) {
+      final targets = layout.panels[i].balloons;
+      var last = -1;
+      for (final (x, y) in texts[i]) {
+        final index = targets.indexWhere((t) => t.left <= x && x <= t.right && t.top <= y && y <= t.bottom);
+        expect(index, isNot(-1), reason: 'texto em ($x, $y) no quadro $i');
+        expect(index, greaterThanOrEqualTo(last), reason: 'ordem no quadro $i');
+        last = index;
+      }
+    }
+  });
+
   test('decodifica PNG e serializa o resultado', () {
     final bytes = img.encodePng(page(panels: grid2x3, width: 1200, height: 1800));
     final layout = detector.analyzeImageBytes(bytes);
@@ -212,8 +276,22 @@ void main() {
     expect(guidedSteps(layout, GuidedMode.panels), hasLength(3));
     final steps = guidedSteps(layout, GuidedMode.panelsAndBalloons);
     expect(steps, hasLength(4));
-    expect(steps[0].area, 1);
-    expect(steps[2].centerX, closeTo(0.2, 0.001));
+    expect(steps[0].view.area, 1);
+    expect(steps[2].view.centerX, closeTo(0.2, 0.001));
+    expect(steps.every((s) => s.popup == null), isTrue);
+  });
+
+  test('passos no destaque: página parada e um destaque por texto', () {
+    const layout = PageLayout(aspectRatio: 0.66, panels: [
+      Panel(NRect(0, 0, 1, 0.5), [NRect(0.1, 0.1, 0.3, 0.15), NRect(0.6, 0.3, 0.9, 0.4)]),
+      Panel(NRect(0, 0.5, 1, 1)),
+      Panel(NRect(0, 0.5, 1, 1), [NRect(0.2, 0.7, 0.5, 0.8)]),
+    ]);
+    final steps = guidedSteps(layout, GuidedMode.textPopup);
+    expect(steps, hasLength(4));
+    expect(steps.every((s) => s.view.area == 1), isTrue);
+    expect(steps.first.popup, isNull);
+    expect([for (final s in steps.skip(1)) s.popup!.centerX], [closeTo(0.2, 0.001), closeTo(0.75, 0.001), closeTo(0.35, 0.001)]);
   });
 
   test('matriz centraliza o quadro na tela', () {

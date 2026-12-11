@@ -6,6 +6,7 @@ import 'package:booktok/features/library/data/library_repository.dart';
 import 'package:booktok/features/library/domain/library_item.dart';
 import 'package:booktok/features/library/library_controller.dart';
 import 'package:booktok/features/reader/comic/comic_reader_screen.dart';
+import 'package:booktok/features/reader/comic/guided/text_popup.dart';
 import 'package:booktok/features/reader/epub/epub_reader_screen.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
@@ -176,6 +177,7 @@ void main() {
     final png = img.encodePng(page);
     final cbz = writeZip(sources, 'guiada.cbz', {'p1.png': png, 'p2.png': png});
     await settings.setComicGuided(true);
+    await settings.setGuidedStyle('panels');
 
     final item = await import(tester, cbz);
     await tester.pumpWidget(host(ComicReaderScreen(item: item)));
@@ -196,6 +198,36 @@ void main() {
     await tester.tap(find.byTooltip('Desligar leitura guiada'));
     await tester.pump();
     expect(settings.comicGuided, isFalse);
+    await tester.pumpWidget(const SizedBox());
+    await settleIo(tester);
+  });
+
+  testWidgets('texto em destaque: a página fica parada e o texto aparece ampliado', (tester) async {
+    final page = img.Image(width: 600, height: 900);
+    img.fill(page, color: img.ColorRgb8(150, 150, 150));
+    img.fillRect(page, x1: 150, y1: 150, x2: 450, y2: 260, color: img.ColorRgb8(255, 255, 255));
+    img.drawString(page, 'ONDE VOCE', font: img.arial24, x: 210, y: 170, color: img.ColorRgb8(0, 0, 0));
+    img.drawString(page, 'ESTAVA ONTEM?', font: img.arial24, x: 190, y: 205, color: img.ColorRgb8(0, 0, 0));
+    final cbz = writeZip(sources, 'destaque.cbz', {'p1.png': img.encodePng(page)});
+    await settings.setComicGuided(true);
+    expect(settings.guidedStyle, 'popup');
+
+    final item = await import(tester, cbz);
+    await tester.pumpWidget(host(ComicReaderScreen(item: item)));
+    await tester.pump();
+    await tester.tapAt(tester.getCenter(find.byType(PageView)));
+    await waitFor(tester, () => find.text('1 texto nesta página').evaluate().isNotEmpty);
+    expect(find.byType(TextPopup), findsNothing);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('texto 1 de 1'), findsOneWidget);
+    expect(find.byType(TextPopup), findsOneWidget);
+    // O destaque é maior que o trecho original e fica sobre ele.
+    final box = tester.getRect(find.descendant(of: find.byType(TextPopup), matching: find.byType(ClipRRect)));
+    expect(box.width, greaterThan(tester.getSize(find.byType(PageView)).width * 0.4));
+
     await tester.pumpWidget(const SizedBox());
     await settleIo(tester);
   });

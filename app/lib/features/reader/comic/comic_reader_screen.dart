@@ -19,6 +19,7 @@ import 'guided/guided_math.dart';
 import 'guided/guided_steps.dart';
 import 'guided/page_layout.dart';
 import 'guided/panel_detector.dart';
+import 'guided/text_popup.dart';
 
 class ComicReaderScreen extends StatefulWidget {
   const ComicReaderScreen({super.key, required this.item});
@@ -177,11 +178,15 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
 
   AppSettings get _settings => context.read<AppSettings>();
 
-  GuidedMode get _mode => _settings.guidedBalloons ? GuidedMode.panelsAndBalloons : GuidedMode.panels;
+  GuidedMode get _mode => switch (_settings.guidedStyle) {
+        'panels' => GuidedMode.panels,
+        'balloons' => GuidedMode.panelsAndBalloons,
+        _ => GuidedMode.textPopup,
+      };
 
   PageLayout? _layoutOf(int page) => _layouts[(page, _settings.comicRightToLeft)];
 
-  List<NRect> _stepsOf(int page) => guidedSteps(_layoutOf(page) ?? PageLayout.empty, _mode);
+  List<GuidedStep> _stepsOf(int page) => guidedSteps(_layoutOf(page) ?? PageLayout.empty, _mode);
 
   /// Analisa a página atual e as vizinhas em segundo plano.
   void _analyzeAround(int index) {
@@ -298,17 +303,18 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
             onPressed: _toggleGuided,
           ),
           if (settings.comicGuided)
-            PopupMenuButton<bool>(
-              tooltip: 'O que aproximar',
+            PopupMenuButton<String>(
+              tooltip: 'Estilo da leitura guiada',
               icon: const Icon(Icons.tune),
-              initialValue: settings.guidedBalloons,
+              initialValue: settings.guidedStyle,
               onSelected: (v) {
-                settings.setGuidedBalloons(v);
+                settings.setGuidedStyle(v);
                 setState(() => _step = 0);
               },
               itemBuilder: (_) => const [
-                PopupMenuItem(value: false, child: Text('Só quadros')),
-                PopupMenuItem(value: true, child: Text('Quadros e balões')),
+                PopupMenuItem(value: 'popup', child: Text('Texto em destaque')),
+                PopupMenuItem(value: 'balloons', child: Text('Quadros e textos')),
+                PopupMenuItem(value: 'panels', child: Text('Só quadros')),
               ],
             ),
           IconButton(
@@ -372,7 +378,8 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
                     key: ValueKey(('guided', index)),
                     image: _image(index),
                     aspectRatio: layout?.aspectRatio,
-                    target: steps[step],
+                    target: steps[step].view,
+                    popup: steps[step].popup,
                   );
                 }
                 return _ZoomablePage(
@@ -406,6 +413,10 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
     final layout = _layoutOf(_page);
     final panels = layout?.panels.where((p) => p.rect.area < 0.9).length ?? 0;
     final steps = _stepsOf(_page).length;
+    if (_mode == GuidedMode.textPopup) {
+      if (steps <= 1) return 'Sem texto detectado nesta página';
+      return _step == 0 ? '${steps - 1} ${steps == 2 ? 'texto' : 'textos'} nesta página' : 'texto $_step de ${steps - 1}';
+    }
     return panels == 0
         ? 'Sem quadros detectados nesta página'
         : '$panels quadros · passo ${_step + 1} de $steps';
@@ -414,13 +425,16 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> {
 
 /// Página da leitura guiada: anima o enquadramento até [target].
 class _GuidedPage extends StatefulWidget {
-  const _GuidedPage({super.key, required this.image, required this.aspectRatio, required this.target});
+  const _GuidedPage({super.key, required this.image, required this.aspectRatio, required this.target, this.popup});
 
   final ImageProvider image;
 
   /// Largura/altura da página; null enquanto não foi analisada.
   final double? aspectRatio;
   final NRect target;
+
+  /// Trecho mostrado ampliado por cima da página (modo destaque).
+  final NRect? popup;
 
   @override
   State<_GuidedPage> createState() => _GuidedPageState();
@@ -471,15 +485,39 @@ class _GuidedPageState extends State<_GuidedPage> with SingleTickerProviderState
             if (mounted) _transform.value = _targetMatrix();
           });
         }
-        return InteractiveViewer(
-          transformationController: _transform,
-          panEnabled: false,
-          scaleEnabled: false,
-          minScale: 1,
-          maxScale: 8,
-          child: SizedBox.expand(
-            child: Image(image: widget.image, fit: BoxFit.contain, filterQuality: FilterQuality.medium, gaplessPlayback: true),
-          ),
+        final aspect = widget.aspectRatio;
+        final popup = widget.popup;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            InteractiveViewer(
+              transformationController: _transform,
+              panEnabled: false,
+              scaleEnabled: false,
+              minScale: 1,
+              maxScale: 8,
+              child: SizedBox.expand(
+                child: Image(image: widget.image, fit: BoxFit.contain, filterQuality: FilterQuality.medium, gaplessPlayback: true),
+              ),
+            ),
+            // Escurece a página por trás do destaque.
+            IgnorePointer(
+              child: AnimatedOpacity(
+                opacity: popup == null ? 0 : 1,
+                duration: const Duration(milliseconds: 220),
+                child: const ColoredBox(color: Color(0x66000000)),
+              ),
+            ),
+            if (popup != null && aspect != null)
+              TextPopup(
+                key: ValueKey(popup.toJson().join(',')),
+                image: widget.image,
+                viewport: size,
+                aspectRatio: aspect,
+                region: popup,
+                padding: MediaQuery.paddingOf(context),
+              ),
+          ],
         );
       },
     );
