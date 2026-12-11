@@ -1,0 +1,57 @@
+# BookTok em produção (VM Oracle Cloud Always Free, ARM).
+# Nenhuma porta fica aberta para a internet: o Cloudflare Tunnel (cloudflared)
+# faz uma conexão de saída até a Cloudflare e entrega as requisições para a API
+# pela rede interna do Docker.
+#
+# Uso, na VM, dentro da pasta ~/booktok:
+#   cp .env.example .env   # e preencha os valores
+#   docker compose up -d
+name: booktok
+
+services:
+  api:
+    image: ${BOOKTOK_IMAGE:-ghcr.io/tonitee/booktok-api:latest}
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Api__Key: ${API_KEY:?defina API_KEY no .env}
+      Catalog__ComicVine__ApiKey: ${COMICVINE_API_KEY:-}
+      Catalog__GoogleBooks__ApiKey: ${GOOGLE_BOOKS_API_KEY:-}
+      ConnectionStrings__Postgres: Host=db;Database=booktok;Username=booktok;Password=${POSTGRES_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # A imagem aspnet não tem curl; o próprio bash testa a porta.
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /health HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q \" 200 \" <&3'"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: booktok
+      POSTGRES_USER: booktok
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U booktok -d booktok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?defina CLOUDFLARE_TUNNEL_TOKEN no .env}
+    depends_on:
+      - api
+
+volumes:
+  pgdata:

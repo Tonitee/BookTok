@@ -13,24 +13,30 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   late final TextEditingController _url;
+  late final TextEditingController _apiKey;
+  bool _showKey = false;
   String? _testResult;
   bool _testing = false;
 
   @override
   void initState() {
     super.initState();
-    _url = TextEditingController(text: context.read<AppSettings>().backendUrl);
+    final settings = context.read<AppSettings>();
+    _url = TextEditingController(text: settings.backendUrl);
+    _apiKey = TextEditingController(text: settings.backendApiKey);
   }
 
   @override
   void dispose() {
     _url.dispose();
+    _apiKey.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
     final settings = context.read<AppSettings>();
     await settings.setBackendUrl(_url.text);
+    await settings.setBackendApiKey(_apiKey.text);
     _url.text = settings.backendUrl;
   }
 
@@ -70,6 +76,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
               labelText: 'Endereço do backend',
               helperText: 'Padrão: ${AppSettings.defaultBackendUrl}',
               border: const OutlineInputBorder(),
+            ),
+            onSubmitted: (_) => _save(),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _apiKey,
+            obscureText: !_showKey,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: InputDecoration(
+              labelText: 'Chave de acesso',
+              helperText: 'Só para o servidor na internet. Deixe vazio no computador de casa.',
+              border: const OutlineInputBorder(),
+              suffixIcon: IconButton(
+                tooltip: _showKey ? 'Esconder' : 'Mostrar',
+                icon: Icon(_showKey ? Icons.visibility_off : Icons.visibility),
+                onPressed: () => setState(() => _showKey = !_showKey),
+              ),
             ),
             onSubmitted: (_) => _save(),
           ),

@@ -16,6 +16,7 @@ class AppSettings extends ChangeNotifier {
   final SharedPreferences _prefs;
 
   static const _kBackendUrl = 'backendUrl';
+  static const _kBackendApiKey = 'backendApiKey';
   static const _kFontScale = 'reader.fontScale';
   static const _kReaderTheme = 'reader.theme';
   static const _kComicRtl = 'comic.rightToLeft';
@@ -28,10 +29,17 @@ class AppSettings extends ChangeNotifier {
   static const _kReminderSkip = 'profile.reminderSkipIfGoalMet';
   static const _kSeenAchievements = 'profile.seenAchievements';
 
-  /// Endereço padrão do backend em desenvolvimento. No emulador Android,
-  /// `10.0.2.2` aponta para o computador.
-  static String get defaultBackendUrl =>
-      !kIsWeb && Platform.isAndroid ? 'http://10.0.2.2:5080' : 'http://localhost:5080';
+  /// Endereço do servidor de produção, definido no build:
+  /// `flutter build apk --dart-define=BACKEND_URL=https://api.seudominio.com`.
+  static const productionBackendUrl = String.fromEnvironment('BACKEND_URL');
+
+  /// Endereço padrão do backend: o de produção, se o build tiver um; senão o de
+  /// desenvolvimento. No emulador Android, `10.0.2.2` aponta para o computador.
+  static String get defaultBackendUrl => productionBackendUrl.isNotEmpty
+      ? productionBackendUrl
+      : !kIsWeb && Platform.isAndroid
+          ? 'http://10.0.2.2:5080'
+          : 'http://localhost:5080';
 
   String get backendUrl => _prefs.getString(_kBackendUrl) ?? defaultBackendUrl;
 
@@ -41,6 +49,19 @@ class AppSettings extends ChangeNotifier {
       await _prefs.remove(_kBackendUrl);
     } else {
       await _prefs.setString(_kBackendUrl, cleaned);
+    }
+    notifyListeners();
+  }
+
+  /// Chave de acesso do servidor (cabeçalho X-Api-Key). Vazia em desenvolvimento.
+  String get backendApiKey => _prefs.getString(_kBackendApiKey) ?? '';
+
+  Future<void> setBackendApiKey(String value) async {
+    final cleaned = value.trim();
+    if (cleaned.isEmpty) {
+      await _prefs.remove(_kBackendApiKey);
+    } else {
+      await _prefs.setString(_kBackendApiKey, cleaned);
     }
     notifyListeners();
   }

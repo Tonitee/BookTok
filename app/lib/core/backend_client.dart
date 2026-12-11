@@ -29,8 +29,14 @@ class BackendClient {
   Uri uri(String path, [Map<String, String>? query]) =>
       Uri.parse('${settings.backendUrl}$path').replace(queryParameters: query);
 
+  /// Cabeçalhos comuns: a chave de acesso, quando o servidor exige uma.
+  Map<String, String> get _authHeaders {
+    final key = settings.backendApiKey;
+    return key.isEmpty ? const {} : {'X-Api-Key': key};
+  }
+
   Future<Map<String, Object?>> getJson(String path, [Map<String, String>? query]) async {
-    final response = await _send(() => _http.get(uri(path, query), headers: {'Accept': 'application/json'}));
+    final response = await _send(() => _http.get(uri(path, query), headers: {'Accept': 'application/json', ..._authHeaders}));
     return (jsonDecode(utf8.decode(response.bodyBytes)) as Map).cast<String, Object?>();
   }
 
@@ -46,6 +52,7 @@ class BackendClient {
     // verdade) só falha quando o envio estoura o tempo, minutos depois.
     await ensureReachable();
     final request = http.MultipartRequest('POST', uri(path))
+      ..headers.addAll(_authHeaders)
       ..fields.addAll(fields)
       ..files.add(await http.MultipartFile.fromPath(field, file.path, filename: fileName ?? p.basename(file.path)));
     final response = await _send(() async => http.Response.fromStream(await _http.send(request)),
@@ -90,6 +97,9 @@ class BackendClient {
       throw BackendException('O servidor em ${settings.backendUrl} não respondeu a tempo.', unreachable: true);
     } on Exception catch (e) {
       throw BackendException('Erro de comunicação com o servidor: $e');
+    }
+    if (response.statusCode == 401) {
+      throw BackendException(_problemMessage(response) ?? 'O servidor pediu uma chave de acesso. Confira em Configurações.');
     }
     if (response.statusCode >= 400) {
       throw BackendException(_problemMessage(response) ?? 'O servidor respondeu com erro ${response.statusCode}.');
