@@ -14,6 +14,7 @@ import '../../profile/ui/reading_time_tracker.dart';
 import '../../library/library_controller.dart';
 import '../../posts/domain/quote_post.dart';
 import '../../posts/ui/create_post_sheet.dart';
+import '../../posts/ui/share_post.dart';
 import '../widgets/page_curl.dart';
 import '../widgets/quote_selection.dart';
 import '../widgets/selectable_text_layout.dart';
@@ -369,7 +370,12 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
     setState(() => _selection = null);
     final post = await showCreatePostSheet(context, item: widget.item, quote: quote, location: location);
     if (post != null && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Post publicado no seu perfil')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Post publicado no seu perfil'),
+          action: SnackBarAction(label: 'Compartilhar', onPressed: () => openPostShare(context, post)),
+        ),
+      );
     }
   }
 

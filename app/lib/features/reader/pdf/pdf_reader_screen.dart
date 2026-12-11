@@ -11,6 +11,7 @@ import '../../library/library_controller.dart';
 import '../../profile/ui/reading_time_tracker.dart';
 import '../../posts/domain/quote_post.dart';
 import '../../posts/ui/create_post_sheet.dart';
+import '../../posts/ui/share_post.dart';
 import '../widgets/page_curl.dart';
 import '../widgets/quote_selection.dart';
 import '../widgets/selectable_text_layout.dart';
@@ -209,7 +210,12 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
       location: QuoteLocation(label: 'pág. $n', page: n, percent: _pageCount == 0 ? null : n / _pageCount),
     );
     if (post != null && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Post publicado no seu perfil')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Post publicado no seu perfil'),
+          action: SnackBarAction(label: 'Compartilhar', onPressed: () => openPostShare(context, post)),
+        ),
+      );
     }
   }
 

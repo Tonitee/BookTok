@@ -13,6 +13,7 @@ import '../../reader/reader_launcher.dart';
 import '../domain/quote_post.dart';
 import '../posts_controller.dart';
 import 'post_parts.dart';
+import 'share_post.dart';
 
 /// Um post no feed: quem postou e quando, o comentário, o trecho e o livro.
 class PostCard extends StatelessWidget {
@@ -135,7 +136,7 @@ class _MiniAvatar extends StatelessWidget {
   }
 }
 
-enum _Action { edit, copy, delete }
+enum _Action { share, edit, copy, delete }
 
 class _PostMenu extends StatelessWidget {
   const _PostMenu({required this.post});
@@ -148,11 +149,13 @@ class _PostMenu extends StatelessWidget {
       tooltip: 'Opções do post',
       icon: const Icon(Icons.more_horiz_rounded, size: 20),
       onSelected: (a) => switch (a) {
+        _Action.share => openPostShare(context, post),
         _Action.edit => _edit(context),
         _Action.copy => Clipboard.setData(ClipboardData(text: '“${post.quote}” — ${post.bookTitle}')),
         _Action.delete => _delete(context),
       },
       itemBuilder: (_) => const [
+        PopupMenuItem(value: _Action.share, child: Text('Compartilhar imagem')),
         PopupMenuItem(value: _Action.edit, child: Text('Editar comentário')),
         PopupMenuItem(value: _Action.copy, child: Text('Copiar trecho')),
         PopupMenuItem(value: _Action.delete, child: Text('Apagar')),
