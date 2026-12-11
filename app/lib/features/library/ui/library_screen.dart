@@ -100,7 +100,7 @@ class LibraryScreen extends StatelessWidget {
             itemBuilder: (context, i) => LibraryItemCard(
               item: items[i],
               cover: controller.coverFor(items[i]),
-              onTap: () => openReader(context, items[i]),
+              onTap: (rect) => openReader(context, items[i], from: rect),
               onLongPress: () => showItemDetails(context, items[i]),
             ),
           ),

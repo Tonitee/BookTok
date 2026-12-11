@@ -9,6 +9,7 @@ class ReadingSession {
     required this.kind,
     required this.start,
     required this.end,
+    this.pages = 0,
   });
 
   final String itemId;
@@ -20,10 +21,19 @@ class ReadingSession {
   final DateTime start;
   final DateTime end;
 
+  /// Páginas novas lidas neste trecho (cada página conta uma vez por abertura do leitor).
+  final int pages;
+
   Duration get duration => end.difference(start);
 
-  ReadingSession copyWith({String? title, DateTime? end}) =>
-      ReadingSession(itemId: itemId, title: title ?? this.title, kind: kind, start: start, end: end ?? this.end);
+  ReadingSession copyWith({String? title, DateTime? end, int? pages}) => ReadingSession(
+    itemId: itemId,
+    title: title ?? this.title,
+    kind: kind,
+    start: start,
+    end: end ?? this.end,
+    pages: pages ?? this.pages,
+  );
 
   Map<String, Object?> toJson() => {
     'itemId': itemId,
@@ -31,6 +41,7 @@ class ReadingSession {
     'kind': kind.name,
     'start': start.toIso8601String(),
     'end': end.toIso8601String(),
+    if (pages > 0) 'pages': pages,
   };
 
   static ReadingSession? fromJson(Object? json) {
@@ -45,6 +56,7 @@ class ReadingSession {
       kind: ContentKind.values.asNameMap()[json['kind']] ?? ContentKind.book,
       start: start.toLocal(),
       end: end.toLocal(),
+      pages: (json['pages'] as num?)?.toInt() ?? 0,
     );
   }
 }

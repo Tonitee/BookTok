@@ -81,7 +81,13 @@ void main() {
     expect((await profile.takeNewAchievements()).map((a) => a.id), ['first_session']);
     expect(await profile.takeNewAchievements(), isEmpty);
 
+    // Tempo cumprido, mas a meta de páginas ainda não.
     await profile.record(session('a', DateTime(2026, 12, 10, 18, 30), const Duration(minutes: 10)));
+    expect(profile.goalMetToday, isFalse);
+    expect(profile.streak, 0);
+
+    await profile.record(session('a', DateTime(2026, 12, 10, 18, 45), const Duration(minutes: 2)).copyWith(pages: 20));
+    expect(profile.pagesToday, 20);
     expect(profile.goalMetToday, isTrue);
     expect(profile.streak, 1);
     expect(reminders.scheduled.last.skipToday, isTrue);
@@ -165,6 +171,48 @@ void main() {
     }
   });
 
+  testWidgets('o rastreador conta as páginas novas mostradas pelo leitor', (tester) async {
+    final sessions = <ReadingSession>[];
+    final item = LibraryItem(
+      id: 'x',
+      title: 'Dom Casmurro',
+      format: BookFormat.pdf,
+      fileName: 'x.pdf',
+      originalName: 'x.pdf',
+      sizeBytes: 1,
+      addedAt: DateTime(2026),
+    );
+    var t = DateTime(2026, 12, 10, 20);
+    late BuildContext readerContext;
+    final show = ValueNotifier(true);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ValueListenableBuilder(
+          valueListenable: show,
+          builder: (_, visible, _) => visible
+              ? ReadingTimeTracker(
+                  item: item,
+                  clock: () => t,
+                  onSession: sessions.add,
+                  child: Builder(builder: (context) {
+                    readerContext = context;
+                    return const SizedBox.expand();
+                  }),
+                )
+              : const SizedBox(),
+        ),
+      ),
+    );
+    // Avança 5, 6, 7, volta para 6 (já vista) e vai para 8.
+    for (final page in [5, 6, 7, 6, 8]) {
+      t = t.add(const Duration(seconds: 20));
+      ReaderPageNotification(page).dispatch(readerContext);
+    }
+    show.value = false;
+    await tester.pump();
+    expect(sessions.fold(0, (a, s) => a + s.pages), 4);
+  });
+
   testWidgets('tela inicial mostra a meta e o perfil mostra as leituras', (tester) async {
     // Criado fora da zona falsa do teste: a fila de gravação do repositório
     // precisa de microtasks reais.
@@ -195,7 +243,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('week-goal-card')), findsOneWidget);
-    expect(find.textContaining('Hoje: meta cumprida!'), findsOneWidget);
+    expect(find.text('25/20 min', findRichText: true), findsOneWidget);
 
     await tester.tap(find.byTooltip('Perfil'));
     await tester.pumpAndSettle();
