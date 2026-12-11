@@ -54,7 +54,7 @@ void main() {
     await tester.tap(find.text('Abrir a biblioteca'));
     await tester.pumpAndSettle();
     expect(find.text('Sua biblioteca está vazia'), findsOneWidget);
-    expect(find.text('Importar'), findsOneWidget);
+    expect(find.byTooltip('Importar'), findsOneWidget);
 
     // Arrastar para o lado troca o filtro: Todos -> Livros -> Quadrinhos e volta.
     final body = find.text('Sua biblioteca está vazia');
@@ -83,7 +83,7 @@ void main() {
       300,
       scrollable: find.descendant(of: find.byType(ProfileScreen), matching: find.byType(Scrollable)).first,
     );
-    expect(find.text('Configurações'), findsOneWidget);
+    expect(find.text('CONFIGURAÇÕES'), findsOneWidget);
     expect(find.text('Quadrinhos da direita para a esquerda'), findsOneWidget);
   });
 }

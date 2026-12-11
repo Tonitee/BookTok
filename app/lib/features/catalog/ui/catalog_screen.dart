@@ -78,59 +78,67 @@ class _CatalogScreenState extends State<CatalogScreen> {
   Widget build(BuildContext context) {
     final failing = _sources.where((s) => !s.ok).toList();
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Catálogo'),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(68),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: SearchBar(
-              controller: _query,
-              hintText: 'Título, autor ou série',
-              leading: const Icon(Icons.search),
-              elevation: const WidgetStatePropertyAll(0),
-              textInputAction: TextInputAction.search,
-              onSubmitted: (_) => _search(),
-              trailing: [
-                IconButton(
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const ScreenHeader(title: 'Catálogo'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+              child: PillSearchField(
+                controller: _query,
+                hint: 'Título, autor ou série',
+                onSubmitted: (_) => _search(),
+                trailing: IconButton(
                   tooltip: 'Buscar',
                   onPressed: _loading ? null : _search,
                   icon: const Icon(Icons.arrow_forward),
                 ),
-              ],
+              ),
             ),
-          ),
+            Expanded(
+              child: Stack(
+                children: [
+                  Positioned.fill(child: _results(failing)),
+                  Positioned(
+                    left: 20,
+                    right: 20,
+                    top: 12,
+                    child: GlassSegmentedSelector<CatalogKind>(
+                      segments: const [
+                        GlassSegment(value: CatalogKind.book, label: 'Livros'),
+                        GlassSegment(value: CatalogKind.comic, label: 'Quadrinhos'),
+                      ],
+                      selected: _kind,
+                      onChanged: (kind) {
+                        setState(() => _kind = kind);
+                        _search();
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
-      body: Column(
+    );
+  }
+
+  /// Fonte fora do ar: uma linha discreta acima dos resultados.
+  Widget _sourceNotice(CatalogSourceStatus s) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(22, 0, 22, 8),
+      child: Row(
         children: [
-          for (final s in failing)
-            MaterialBanner(
-              content: Text(s.message ?? '${s.source} indisponível'),
-              leading: const Icon(Icons.info_outline),
-              actions: const [SizedBox.shrink()],
-            ),
+          Container(width: 6, height: 6, decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFFD9902F))),
+          const SizedBox(width: 8),
           Expanded(
-            child: Stack(
-              children: [
-                Positioned.fill(child: _results()),
-                Positioned(
-                  left: 16,
-                  right: 16,
-                  top: 12,
-                  child: GlassSegmentedSelector<CatalogKind>(
-                    segments: const [
-                      GlassSegment(value: CatalogKind.book, label: 'Livros'),
-                      GlassSegment(value: CatalogKind.comic, label: 'Quadrinhos'),
-                    ],
-                    selected: _kind,
-                    onChanged: (kind) {
-                      setState(() => _kind = kind);
-                      _search();
-                    },
-                  ),
-                ),
-              ],
+            child: Text(
+              s.message ?? '${s.source} indisponível',
+              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
           ),
         ],
@@ -138,7 +146,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
     );
   }
 
-  Widget _results() {
+  Widget _results(List<CatalogSourceStatus> failing) {
     if (_error != null) {
       return _Info(icon: Icons.cloud_off, text: '$_error\n\nConfira o endereço do servidor em Configurações.');
     }
@@ -151,55 +159,78 @@ class _CatalogScreenState extends State<CatalogScreen> {
             : 'Nada encontrado para "$_lastQuery".',
       );
     }
-    return GridView.builder(
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    return CustomScrollView(
       controller: _scroll,
-      padding: EdgeInsets.fromLTRB(16, GlassSurface.selectorBand + 4, 16, 16 + MediaQuery.paddingOf(context).bottom),
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: 180,
-        childAspectRatio: 0.5,
-        crossAxisSpacing: 16,
-        mainAxisSpacing: 16,
-      ),
-      itemCount: _items.length + (_loading ? 1 : 0),
-      itemBuilder: (context, i) {
-        if (i >= _items.length) return const Center(child: CircularProgressIndicator());
-        final item = _items[i];
-        return InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => CatalogItemScreen(initial: item)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Hero(
-                  tag: 'catalog-${item.id}',
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: CatalogCover(url: item.thumbnailUrl ?? item.coverUrl, title: item.title, kind: item.kind),
-                  ),
+      slivers: [
+        const SliverToBoxAdapter(child: SizedBox(height: GlassSurface.selectorBand + 4)),
+        for (final s in failing) SliverToBoxAdapter(child: _sourceNotice(s)),
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(20, 8, 20, 110 + MediaQuery.paddingOf(context).bottom),
+          sliver: SliverGrid.builder(
+            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 180,
+              childAspectRatio: 0.48,
+              crossAxisSpacing: 22,
+              mainAxisSpacing: 26,
+            ),
+            itemCount: _items.length + (_loading ? 1 : 0),
+            itemBuilder: (context, i) {
+              if (i >= _items.length) return const Center(child: CircularProgressIndicator());
+              final item = _items[i];
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => CatalogItemScreen(initial: item)),
                 ),
-              ),
-              const SizedBox(height: 8),
-              Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleSmall),
-              Text(
-                [
-                  if (item.authors.isNotEmpty) item.authors.first else ?item.publisher,
-                  if (item.year != null) '${item.year}',
-                ].join(' · '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              Text(
-                item.source,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Theme.of(context).colorScheme.primary),
-              ),
-            ],
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        child: AspectRatio(
+                          aspectRatio: 2 / 3,
+                          child: Hero(
+                            tag: 'catalog-${item.id}',
+                            child: DecoratedBox(
+                              decoration: const BoxDecoration(
+                                boxShadow: [BoxShadow(color: Color(0x40000000), blurRadius: 18, offset: Offset(0, 8))],
+                              ),
+                              child: ClipRRect(
+                                borderRadius: const BorderRadius.horizontal(left: Radius.circular(2), right: Radius.circular(5)),
+                                child: CatalogCover(url: item.thumbnailUrl ?? item.coverUrl, title: item.title, kind: item.kind),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      item.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(fontFamily: serifFamily, fontWeight: FontWeight.w700, height: 1.25),
+                    ),
+                    Text(
+                      [
+                        if (item.authors.isNotEmpty) item.authors.first else ?item.publisher,
+                        if (item.year != null) '${item.year}',
+                      ].join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                    ),
+                    Text(item.source, style: theme.textTheme.labelSmall?.copyWith(color: muted.withValues(alpha: 0.8))),
+                  ],
+                ),
+              );
+            },
           ),
-        );
-      },
+        ),
+      ],
     );
   }
 }

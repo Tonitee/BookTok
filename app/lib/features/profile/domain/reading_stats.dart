@@ -91,6 +91,11 @@ class ReadingStats {
   /// Páginas lidas num dia (contadas no dia em que o trecho começou).
   int pagesOnDay(DateTime day) => _pagesByDay[dayOf(day)] ?? 0;
 
+  /// Páginas lidas em `[from, to)` (pelo início de cada trecho).
+  int pagesBetween(DateTime from, DateTime to) => sessions
+      .where((s) => !s.start.isBefore(from) && s.start.isBefore(to))
+      .fold(0, (a, s) => a + s.pages);
+
   /// Se o dia cumpriu a [goal].
   bool goalMetOn(DateTime day, DailyGoal goal) => goal.metBy(onDay(day), pagesOnDay(day));
 

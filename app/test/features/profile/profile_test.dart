@@ -248,7 +248,7 @@ void main() {
     await tester.tap(find.byTooltip('Perfil'));
     await tester.pumpAndSettle();
     expect(find.text('Perfil'), findsWidgets);
-    expect(find.text('Hoje'), findsOneWidget);
+    expect(find.text('Hoje'), findsWidgets);
     expect(find.text('Livro a'), findsOneWidget);
     expect(find.text('25 min'), findsWidgets);
 

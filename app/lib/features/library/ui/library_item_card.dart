@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/ui/glass.dart';
+
 import '../domain/book_format.dart';
 import '../domain/library_item.dart';
 import 'book_cover.dart';
@@ -55,11 +57,16 @@ class _LibraryItemCardState extends State<LibraryItemCard> {
           const SizedBox(height: 12),
           // Espaço sempre reservado para as capas ficarem alinhadas na grade.
           SizedBox(
-            height: 5,
+            height: 3,
             child: progress != null && progress > 0 ? FloatingProgressBar(value: progress) : null,
           ),
           const SizedBox(height: 10),
-          Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleSmall),
+          Text(
+            item.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleSmall?.copyWith(fontFamily: serifFamily, fontWeight: FontWeight.w700, height: 1.25),
+          ),
           Text(
             item.author ?? '',
             maxLines: 1,

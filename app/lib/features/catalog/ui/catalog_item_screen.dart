@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/backend_client.dart';
+import '../../../core/ui/glass.dart';
 import '../data/catalog_api.dart';
 import '../data/catalog_models.dart';
 import 'catalog_cover.dart';
@@ -63,84 +64,143 @@ class _CatalogItemScreenState extends State<CatalogItemScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
     final item = _item;
-    final facts = <(String, String)>[
-      if (item.authors.isNotEmpty) (item.authors.length > 1 ? 'Autores' : 'Autor', item.authors.join(', ')),
-      if (item.publisher != null) ('Editora', item.publisher!),
-      if (item.year != null) ('Ano', '${item.year}'),
-      if (item.pageCount != null) ('Páginas', '${item.pageCount}'),
-      if (item.issueCount != null) ('Edições', '${item.issueCount}'),
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    // Uma linha discreta de fatos: ano · páginas · editora · categoria.
+    final facts = [
+      if (item.year != null) '${item.year}',
+      if (item.pageCount != null) '${item.pageCount} páginas',
+      if (item.issueCount != null) '${item.issueCount} edições',
+      if (item.publisher != null) item.publisher!,
+      if (item.categories.isNotEmpty) item.categories.first,
+    ];
+    final extra = <(String, String)>[
       if (item.isbn != null) ('ISBN', item.isbn!),
       if (item.language != null) ('Idioma', item.language!),
-      ('Fonte', item.source),
     ];
 
     return Scaffold(
-      appBar: AppBar(title: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis)),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
+      body: Stack(
         children: [
-          Center(
-            child: SizedBox(
-              width: 200,
-              height: 300,
-              child: Hero(
-                tag: 'catalog-${item.id}',
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: CatalogCover(url: item.coverUrl ?? item.thumbnailUrl, title: item.title, kind: item.kind),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 20),
-          Text(item.title, style: theme.textTheme.headlineSmall, textAlign: TextAlign.center),
-          if (item.subtitle != null)
-            Text(item.subtitle!, style: theme.textTheme.titleMedium, textAlign: TextAlign.center),
-          const SizedBox(height: 16),
-          Card.outlined(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  for (final (label, value) in facts)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SizedBox(width: 90, child: Text(label, style: theme.textTheme.labelLarge)),
-                          Expanded(child: SelectableText(value)),
-                        ],
+          ListView(
+            padding: EdgeInsets.fromLTRB(26, MediaQuery.paddingOf(context).top + 36, 26, bottom + 110),
+            children: [
+              Center(
+                child: SizedBox(
+                  width: 180,
+                  height: 270,
+                  child: Hero(
+                    tag: 'catalog-${item.id}',
+                    child: DecoratedBox(
+                      decoration: const BoxDecoration(
+                        boxShadow: [BoxShadow(color: Color(0x59000000), blurRadius: 40, offset: Offset(0, 22))],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: const BorderRadius.horizontal(left: Radius.circular(2), right: Radius.circular(5)),
+                        child: CatalogCover(url: item.coverUrl ?? item.thumbnailUrl, title: item.title, kind: item.kind),
                       ),
                     ),
-                ],
+                  ),
+                ),
               ),
+              const SizedBox(height: 28),
+              Text(
+                item.title,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.headlineSmall?.copyWith(fontFamily: serifFamily, fontWeight: FontWeight.w700),
+              ),
+              if (item.subtitle != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    item.subtitle!,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleSmall?.copyWith(fontFamily: serifFamily, color: muted),
+                  ),
+                ),
+              if (item.authors.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    item.authors.join(', '),
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyLarge?.copyWith(color: muted),
+                  ),
+                ),
+              if (facts.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 14),
+                  child: Text(
+                    facts.join(' · '),
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall?.copyWith(color: muted, letterSpacing: 0.2),
+                  ),
+                ),
+              const SizedBox(height: 22),
+              if (_loading)
+                const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator()))
+              else
+                Text(
+                  item.description ?? 'Sem descrição.',
+                  style: theme.textTheme.bodyLarge?.copyWith(fontFamily: serifFamily, height: 1.65, fontSize: 15),
+                ),
+              for (final (label, value) in extra)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(text: '$label  ', style: TextStyle(color: muted)),
+                        TextSpan(text: value),
+                      ],
+                    ),
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
+            ],
+          ),
+          // Embaixo, como no leitor: botão de voltar e a ilha com a fonte.
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: bottom + 20,
+            child: Row(
+              children: [
+                GlassIconButton(
+                  size: 56,
+                  tooltip: 'Voltar',
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: () => Navigator.of(context).maybePop(),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: GlassSurface(
+                    child: SizedBox(
+                      height: 56,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 6, 6, 6),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(item.source, style: theme.textTheme.bodySmall?.copyWith(color: muted)),
+                            ),
+                            if (item.externalUrl != null)
+                              FilledButton.icon(
+                                onPressed: () =>
+                                    launchUrl(Uri.parse(item.externalUrl!), mode: LaunchMode.externalApplication),
+                                icon: const Icon(Icons.open_in_new, size: 18),
+                                label: const Text('Ver na fonte'),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-          if (item.categories.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [for (final c in item.categories) Chip(label: Text(c))],
-            ),
-          ],
-          const SizedBox(height: 16),
-          if (_loading)
-            const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator()))
-          else if (item.description != null)
-            Text(item.description!, style: theme.textTheme.bodyLarge)
-          else
-            Text('Sem descrição.', style: theme.textTheme.bodyMedium),
-          if (item.externalUrl != null) ...[
-            const SizedBox(height: 24),
-            OutlinedButton.icon(
-              onPressed: () => launchUrl(Uri.parse(item.externalUrl!), mode: LaunchMode.externalApplication),
-              icon: const Icon(Icons.open_in_new),
-              label: Text('Ver em ${item.source}'),
-            ),
-          ],
         ],
       ),
     );

@@ -17,68 +17,71 @@ class LibraryScreen extends StatelessWidget {
     final items = controller.visibleItems;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Biblioteca'),
-        actions: [
-          PopupMenuButton<LibrarySort>(
-            tooltip: 'Ordenar',
-            icon: const Icon(Icons.sort),
-            initialValue: controller.sort,
-            onSelected: controller.setSort,
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: LibrarySort.recent, child: Text('Adicionados recentemente')),
-              PopupMenuItem(value: LibrarySort.lastRead, child: Text('Lidos recentemente')),
-              PopupMenuItem(value: LibrarySort.title, child: Text('Título (A-Z)')),
-            ],
-          ),
-        ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(68),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: SearchBar(
-              hintText: 'Buscar por título ou autor',
-              leading: const Icon(Icons.search),
-              onChanged: controller.setQuery,
-              elevation: const WidgetStatePropertyAll(0),
-            ),
-          ),
-        ),
-      ),
       // Sobe o botão acima do menu flutuante da tela principal.
       floatingActionButton: Padding(
         padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
-        child: FloatingActionButton.extended(
+        child: GlassIconButton(
+          size: 56,
+          tooltip: controller.importing ? 'Importando…' : 'Importar',
           onPressed: controller.importing ? null : () => _import(context),
           icon: controller.importing
-              ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
-              : const Icon(Icons.add),
-          label: Text(controller.importing ? 'Importando…' : 'Importar'),
+              ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.add, size: 26),
         ),
       ),
-      // O seletor flutua em vidro por cima da grade, que rola por trás dele.
-      body: Stack(
-        children: [
-          _SwipeBetweenFilters(
-            filter: controller.filter,
-            onChanged: controller.setFilter,
-            child: _body(context, controller, items),
-          ),
-          Positioned(
-            left: 16,
-            right: 16,
-            top: 12,
-            child: GlassSegmentedSelector<LibraryFilter>(
-              segments: const [
-                GlassSegment(value: LibraryFilter.all, label: 'Todos'),
-                GlassSegment(value: LibraryFilter.books, label: 'Livros'),
-                GlassSegment(value: LibraryFilter.comics, label: 'Quadrinhos'),
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ScreenHeader(
+              title: 'Biblioteca',
+              trailing: [
+                PopupMenuButton<LibrarySort>(
+                  tooltip: 'Ordenar',
+                  initialValue: controller.sort,
+                  onSelected: controller.setSort,
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: LibrarySort.recent, child: Text('Adicionados recentemente')),
+                    PopupMenuItem(value: LibrarySort.lastRead, child: Text('Lidos recentemente')),
+                    PopupMenuItem(value: LibrarySort.title, child: Text('Título (A-Z)')),
+                  ],
+                  child: const IgnorePointer(child: GlassSurface(child: SizedBox.square(dimension: 44, child: Icon(Icons.sort)))),
+                ),
               ],
-              selected: controller.filter,
-              onChanged: controller.setFilter,
             ),
-          ),
-        ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+              child: PillSearchField(hint: 'Buscar por título ou autor', onChanged: controller.setQuery),
+            ),
+            // O seletor flutua em vidro por cima da grade, que rola por trás dele.
+            Expanded(
+              child: Stack(
+                children: [
+                  _SwipeBetweenFilters(
+                    filter: controller.filter,
+                    onChanged: controller.setFilter,
+                    child: _body(context, controller, items),
+                  ),
+                  Positioned(
+                    left: 20,
+                    right: 20,
+                    top: 12,
+                    child: GlassSegmentedSelector<LibraryFilter>(
+                      segments: const [
+                        GlassSegment(value: LibraryFilter.all, label: 'Todos'),
+                        GlassSegment(value: LibraryFilter.books, label: 'Livros'),
+                        GlassSegment(value: LibraryFilter.comics, label: 'Quadrinhos'),
+                      ],
+                      selected: controller.filter,
+                      onChanged: controller.setFilter,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -89,12 +92,12 @@ class LibraryScreen extends StatelessWidget {
         (_, 0, _) => const _EmptyLibrary(),
         (_, _, 0) => const Center(child: Text('Nada encontrado com esses filtros.')),
         _ => GridView.builder(
-            padding: EdgeInsets.fromLTRB(20, GlassSurface.selectorBand + 8, 20, 96 + MediaQuery.paddingOf(context).bottom),
+            padding: EdgeInsets.fromLTRB(20, GlassSurface.selectorBand + 4, 20, 110 + MediaQuery.paddingOf(context).bottom),
             gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
               maxCrossAxisExtent: 180,
               childAspectRatio: 0.5,
-              crossAxisSpacing: 20,
-              mainAxisSpacing: 24,
+              crossAxisSpacing: 22,
+              mainAxisSpacing: 26,
             ),
             itemCount: items.length,
             itemBuilder: (context, i) => LibraryItemCard(
@@ -207,10 +210,10 @@ class _EmptyLibrary extends StatelessWidget {
           children: [
             Icon(Icons.local_library_outlined, size: 72, color: theme.colorScheme.primary),
             const SizedBox(height: 16),
-            Text('Sua biblioteca está vazia', style: theme.textTheme.titleLarge),
+            Text('Sua biblioteca está vazia', style: theme.textTheme.titleLarge?.copyWith(fontFamily: serifFamily)),
             const SizedBox(height: 8),
             const Text(
-              'Toque em "Importar" para adicionar livros (PDF, EPUB) e quadrinhos (CBZ, CBR). Toque num item para ler e segure para ver detalhes.',
+              'Toque em + para adicionar livros (PDF, EPUB) e quadrinhos (CBZ, CBR). Toque num item para ler e segure para ver detalhes.',
               textAlign: TextAlign.center,
             ),
           ],

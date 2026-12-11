@@ -229,3 +229,106 @@ class _SegmentLabel extends StatelessWidget {
     );
   }
 }
+
+/// Fonte serifada dos títulos (Noto Serif, embutida no app).
+const serifFamily = 'NotoSerif';
+
+/// Cabeçalho das telas principais: título grande em serifa e, à direita,
+/// botões opcionais (normalmente [GlassIconButton]).
+class ScreenHeader extends StatelessWidget {
+  const ScreenHeader({super.key, required this.title, this.trailing = const []});
+
+  final String title;
+  final List<Widget> trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(22, 20, 16, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              title,
+              style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+                fontFamily: serifFamily,
+                fontWeight: FontWeight.w700,
+                fontSize: 34,
+              ),
+            ),
+          ),
+          ...trailing,
+        ],
+      ),
+    );
+  }
+}
+
+/// Botão redondo de vidro (ordenar, importar, voltar...).
+class GlassIconButton extends StatelessWidget {
+  const GlassIconButton({super.key, required this.icon, required this.tooltip, this.onPressed, this.size = 44});
+
+  final Widget icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: GlassSurface(
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onPressed,
+            child: SizedBox.square(
+              dimension: size,
+              child: IconTheme.merge(
+                data: IconThemeData(color: Theme.of(context).colorScheme.onSurface, size: 22),
+                child: Center(child: icon),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Campo de busca discreto: pílula um tom acima do fundo, sem sombra.
+class PillSearchField extends StatelessWidget {
+  const PillSearchField({
+    super.key,
+    required this.hint,
+    this.controller,
+    this.onChanged,
+    this.onSubmitted,
+    this.trailing,
+  });
+
+  final String hint;
+  final TextEditingController? controller;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return SearchBar(
+      controller: controller,
+      hintText: hint,
+      leading: Icon(Icons.search, color: scheme.onSurfaceVariant),
+      trailing: [?trailing],
+      onChanged: onChanged,
+      onSubmitted: onSubmitted,
+      textInputAction: TextInputAction.search,
+      elevation: const WidgetStatePropertyAll(0),
+      backgroundColor: WidgetStatePropertyAll(scheme.surfaceContainerHigh),
+      constraints: const BoxConstraints(minHeight: 46, maxHeight: 46),
+      padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 16)),
+    );
+  }
+}
