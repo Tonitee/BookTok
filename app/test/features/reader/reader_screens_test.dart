@@ -11,6 +11,7 @@ import 'package:booktok/features/reader/widgets/quote_selection.dart';
 import 'package:booktok/features/reader/comic/comic_reader_screen.dart';
 import 'package:booktok/features/reader/comic/guided/guided_overlay.dart';
 import 'package:booktok/features/reader/comic/guided/guided_steps.dart';
+import 'package:booktok/features/reader/comic/guided/page_layout.dart';
 import 'package:booktok/features/reader/comic/guided/text_popup.dart';
 import 'package:booktok/features/reader/epub/epub_reader_screen.dart';
 import 'package:flutter/rendering.dart';
@@ -172,9 +173,8 @@ void main() {
       }
     }
 
-    // Deslizar também vira; voltando do capítulo 2 cai na última página do 1.
-    // (a partir da borda; arrastar no centro é a zona segura e não vira).
-    await tester.flingFrom(Offset(size.width - 40, size.height / 2), const Offset(-300, 0), 1000);
+    // Deslizar (de qualquer lugar) também vira; voltando do capítulo 2 cai na última página do 1.
+    await tester.flingFrom(Offset(size.width / 2, size.height / 2), const Offset(-300, 0), 1000);
     await tester.pump();
     expect(footer(), '3 de $total');
     for (var i = 3; i <= total; i++) {
@@ -316,7 +316,14 @@ void main() {
     }
   }
 
-  testWidgets('swipe vertical aproxima quadro a quadro (estilo "Só quadros")', (tester) async {
+  /// Enquadramento mostrado agora pela leitura guiada (null = página limpa).
+  NRect? shownView(WidgetTester tester) {
+    final overlay = find.byType(GuidedOverlay);
+    if (overlay.evaluate().isEmpty) return null;
+    return tester.widget<GuidedOverlay>(overlay).from?.view;
+  }
+
+  testWidgets('swipe vertical aproxima quadro a quadro (estilo "Só quadros") e lembra onde parou', (tester) async {
     // Página com dois quadros empilhados (borda preta, interior cinza).
     final page = img.Image(width: 300, height: 450);
     img.fill(page, color: img.ColorRgb8(255, 255, 255));
@@ -331,34 +338,82 @@ void main() {
     final item = await import(tester, cbz);
     await tester.pumpWidget(host(ComicReaderScreen(item: item)));
     await tester.pump();
-    await tester.tapAt(tester.getCenter(find.byType(PageView)));
-    await waitFor(tester, () => find.text('2 quadros · deslize para cima').evaluate().isNotEmpty);
     expect(find.byType(GuidedOverlay), findsNothing);
 
+    // O primeiro swipe espera a análise da página e já mostra o 1º quadro.
     await swipe(tester, up: true);
-    expect(find.text('passo 1 de 2'), findsOneWidget);
+    await waitFor(tester, () => shownView(tester) != null);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(shownView(tester)!.top, lessThan(0.2));
     final zoom = tester.widget<Transform>(
       find.descendant(of: find.byType(GuidedOverlay), matching: find.byType(Transform)).first,
     );
     expect(zoom.transform.getMaxScaleOnAxis(), greaterThan(1.5));
+    // Sem contador de textos/quadros na tela.
+    expect(find.textContaining(' de 2'), findsNothing);
 
     await swipe(tester, up: true);
-    expect(find.text('passo 2 de 2'), findsOneWidget);
+    expect(shownView(tester)!.top, greaterThan(0.4));
+    expect(settings.guidedSpots(item.id), {0: 2});
+
+    // Sai da leitura guiada virando de lado e volta: o swipe para cima
+    // continua do 2º quadro, não do 1º.
+    final left = tester.getTopLeft(find.byType(PageView));
+    await tester.dragFrom(left + const Offset(400, 300), const Offset(-600, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('2/2'), findsOneWidget);
+    expect(shownView(tester), isNull);
+    await tester.dragFrom(left + const Offset(200, 300), const Offset(600, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('1/2'), findsOneWidget);
+    expect(shownView(tester), isNull);
+    await swipe(tester, up: true);
+    expect(shownView(tester)!.top, greaterThan(0.4));
+
     // Depois do último quadro: só a página, ainda na 1.
     await swipe(tester, up: true);
     expect(find.text('1/2'), findsOneWidget);
     expect(find.byType(GuidedOverlay), findsNothing);
-    // Mais um swipe passa para a próxima página.
+    // Mais um swipe passa para a próxima página, no 1º quadro.
     await swipe(tester, up: true);
     expect(find.text('2/2'), findsOneWidget);
-    expect(find.text('passo 1 de 2'), findsOneWidget);
+    expect(shownView(tester)!.top, lessThan(0.2));
 
-    // Para baixo: volta ao começo da página 2 (limpa) e depois à página 1.
+    // Para baixo: volta ao começo da página 2 (limpa, e esquece o lugar) e depois à página 1.
     await swipe(tester, up: false);
-    expect(find.text('2 quadros · deslize para cima'), findsOneWidget);
+    expect(shownView(tester), isNull);
+    expect(settings.guidedSpots(item.id), {0: 2});
     await swipe(tester, up: false);
     expect(find.text('1/2'), findsOneWidget);
-    expect(find.text('passo 2 de 2'), findsOneWidget);
+    expect(shownView(tester)!.top, greaterThan(0.4));
+
+    await tester.pumpWidget(const SizedBox());
+    await settleIo(tester);
+  });
+
+  testWidgets('menu do quadrinho junta leitura guiada e sentido da leitura', (tester) async {
+    final png = img.encodePng(img.Image(width: 30, height: 45));
+    final item = await import(tester, writeZip(sources, 'menu.cbz', {'p1.png': png, 'p2.png': png}));
+    await tester.pumpWidget(host(ComicReaderScreen(item: item)));
+    await tester.pump();
+    final size = tester.getSize(find.byType(PageView));
+    await tester.tapAt(Offset(size.width / 2, size.height / 2));
+    // (o toque espera o tempo do toque duplo do zoom)
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 300));
+    // Um botão só na ilha.
+    expect(find.byIcon(Icons.center_focus_strong), findsNothing);
+    expect(find.byIcon(Icons.format_textdirection_l_to_r), findsNothing);
+    await tester.tap(find.byTooltip('Opções do quadrinho'));
+    await tester.pumpAndSettle();
+    expect(find.text('Texto em destaque'), findsOneWidget);
+    await tester.tap(find.text('Só quadros'));
+    await tester.pump();
+    expect(settings.guidedStyle, 'panels');
+    await tester.tap(find.text('Mangá'));
+    await tester.pumpAndSettle();
+    expect(settings.comicRightToLeft, isTrue);
+    expect(find.text('Mostrar áreas achadas'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
     await settleIo(tester);
@@ -376,12 +431,11 @@ void main() {
     final item = await import(tester, cbz);
     await tester.pumpWidget(host(ComicReaderScreen(item: item)));
     await tester.pump();
-    await tester.tapAt(tester.getCenter(find.byType(PageView)));
-    await waitFor(tester, () => find.text('1 texto · deslize para cima').evaluate().isNotEmpty);
     expect(find.byType(TextPopup), findsNothing);
 
     await swipe(tester, up: true);
-    expect(find.text('texto 1 de 1'), findsOneWidget);
+    await waitFor(tester, () => find.byType(TextPopup).evaluate().isNotEmpty);
+    await tester.pump(const Duration(milliseconds: 500));
     expect(find.byType(TextPopup), findsOneWidget);
     // O destaque é maior que o trecho original e fica sobre ele.
     final box = tester.getRect(find.descendant(of: find.byType(TextPopup), matching: find.byType(ClipRRect)));
