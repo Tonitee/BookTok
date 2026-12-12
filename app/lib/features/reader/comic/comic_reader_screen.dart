@@ -20,7 +20,9 @@ import '../widgets/reader_zones.dart';
 import '../widgets/zoomable_page.dart';
 import 'comic_archive.dart';
 import 'guided/guided_overlay.dart';
+import 'guided/text_popup.dart' show pageRectIn;
 import 'guided/guided_steps.dart';
+import 'guided/ocr_text_finder.dart';
 import 'guided/page_layout.dart';
 import 'guided/panel_detector.dart';
 
@@ -67,6 +69,12 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> with SingleTicker
 
   /// Ao chegar numa página pela leitura guiada, o destaque entra depois da virada.
   Timer? _landing;
+
+  /// Reconhecimento de texto no celular (ML Kit); fora do Android/iOS, null.
+  final _ocr = OcrTextFinder();
+
+  /// Mostra por cima da página as áreas achadas (para conferir a detecção).
+  bool _showDetected = false;
 
   /// Swipe feito antes da página terminar de ser analisada: segue quando ficar pronta.
   int? _waitingPage;
@@ -139,6 +147,7 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> with SingleTicker
     _guide.dispose();
     _landing?.cancel();
     _focus.dispose();
+    _ocr.close();
     super.dispose();
   }
 
@@ -258,7 +267,9 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> with SingleTicker
     if (_layouts.containsKey(key) || !_analyzing.add(key)) return;
     try {
       final bytes = archive.page(page);
-      final layout = await _detectInIsolate(bytes, rtl);
+      // O OCR roda no lado nativo (não bloqueia a tela); o resto, num isolate.
+      final ocr = await _ocr.find(bytes);
+      final layout = await _detectInIsolate(bytes, rtl, ocr);
       if (!mounted) return;
       setState(() => _layouts[key] = layout);
     } catch (e) {
@@ -275,8 +286,8 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> with SingleTicker
 
   /// Função estática: um closure dentro do método levaria o `State` junto
   /// para o isolate (e ele não pode ser enviado).
-  static Future<PageLayout> _detectInIsolate(Uint8List bytes, bool rtl) =>
-      Isolate.run(() => const PanelDetector().analyzeImageBytes(bytes, rightToLeft: rtl));
+  static Future<PageLayout> _detectInIsolate(Uint8List bytes, bool rtl, List<List<NRect>>? ocr) =>
+      Isolate.run(() => const PanelDetector().analyzeImageBytes(bytes, rightToLeft: rtl, ocrBlocks: ocr));
 
   /// Virada com a folha curvando.
   bool _canTurn(bool forward) {
@@ -441,6 +452,10 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> with SingleTicker
             icon: const Icon(Icons.center_focus_strong),
             initialValue: settings.guidedStyle,
             onSelected: (v) {
+              if (v == 'debug') {
+                setState(() => _showDetected = !_showDetected);
+                return;
+              }
               settings.setGuidedStyle(v);
               setState(() {
                 _step = 0;
@@ -448,10 +463,12 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> with SingleTicker
                 _guide.value = 0;
               });
             },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'popup', child: Text('Texto em destaque')),
-              PopupMenuItem(value: 'balloons', child: Text('Quadros e textos')),
-              PopupMenuItem(value: 'panels', child: Text('Só quadros')),
+            itemBuilder: (_) => [
+              const PopupMenuItem(value: 'popup', child: Text('Texto em destaque')),
+              const PopupMenuItem(value: 'balloons', child: Text('Quadros e textos')),
+              const PopupMenuItem(value: 'panels', child: Text('Só quadros')),
+              const PopupMenuDivider(),
+              CheckedPopupMenuItem(value: 'debug', checked: _showDetected, child: const Text('Mostrar áreas achadas')),
             ],
           ),
           IconButton(
@@ -555,6 +572,7 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> with SingleTicker
                     ),
                   ),
                   _buildGuided(),
+                  if (_showDetected) _buildDetected(),
                 ],
               ),
             ),
@@ -572,6 +590,17 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> with SingleTicker
               ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// Contornos dos alvos da página atual, numerados na ordem de leitura.
+  Widget _buildDetected() {
+    final layout = _layoutOf(_page);
+    if (layout == null) return const SizedBox.shrink();
+    return IgnorePointer(
+      child: CustomPaint(
+        painter: _DetectedPainter(layout, [for (final t in _targetsOf(_page)) t.popup ?? t.view]),
       ),
     );
   }
@@ -604,6 +633,45 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> with SingleTicker
     if (_step >= 1 && _step <= count) return '${popup ? 'texto' : 'passo'} $_step de $count';
     return '$count $noun · deslize para cima';
   }
+}
+
+class _DetectedPainter extends CustomPainter {
+  _DetectedPainter(this.layout, this.targets);
+  final PageLayout layout;
+  final List<NRect> targets;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final page = pageRectIn(size, layout.aspectRatio);
+    Rect toScreen(NRect r) => Rect.fromLTRB(page.left + r.left * page.width, page.top + r.top * page.height,
+        page.left + r.right * page.width, page.top + r.bottom * page.height);
+    final panelPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..color = const Color(0xCC2979FF);
+    for (final p in layout.panels) {
+      canvas.drawRect(toScreen(p.rect), panelPaint);
+    }
+    final targetPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..color = const Color(0xFFFF1744);
+    for (var i = 0; i < targets.length; i++) {
+      final r = toScreen(targets[i]);
+      canvas.drawRect(r, targetPaint);
+      final label = TextPainter(
+        text: TextSpan(
+          text: '${i + 1}',
+          style: const TextStyle(color: Colors.white, fontSize: 11, backgroundColor: Color(0xFFFF1744)),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      label.paint(canvas, r.topLeft);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DetectedPainter old) => old.layout != layout || old.targets.length != targets.length;
 }
 
 class _Badge extends StatelessWidget {

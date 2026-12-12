@@ -1,7 +1,11 @@
 // Desenha quadros (azul) e alvos de zoom (vermelho) detectados numa página.
-// Uso: dart run tool/guided_debug.dart entrada.jpg saida.png
+// Uso: dart run tool/guided_debug.dart entrada.jpg saida.png [v] [--ocr blocos.json]
+// --ocr: texto já achado por um OCR (lista de blocos, cada um uma lista de
+// linhas [esq, topo, dir, base] normalizadas), como o ML Kit faz no celular.
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:booktok/features/reader/comic/guided/page_layout.dart';
 import 'package:booktok/features/reader/comic/guided/panel_detector.dart';
 import 'package:booktok/features/reader/comic/guided/text_detector.dart';
 import 'package:image/image.dart' as img;
@@ -9,13 +13,20 @@ import 'package:image/image.dart' as img;
 void main(List<String> args) {
   final bytes = File(args[0]).readAsBytesSync();
   final blocks = <(TextBox, bool)>[];
-  final verbose = args.length > 2;
+  final ocrAt = args.indexOf('--ocr');
+  final ocr = ocrAt < 0
+      ? null
+      : [
+          for (final b in jsonDecode(File(args[ocrAt + 1]).readAsStringSync()) as List)
+            [for (final l in b as List) NRect.fromJson(l as List)],
+        ];
+  final verbose = args.length > 2 && args[2] == 'v';
   TextDetector.debugBlock = (box, ok, info) {
     blocks.add((box, ok));
     if (verbose) stdout.writeln('${ok ? 'OK ' : 'no '} $box $info');
   };
   final sw = Stopwatch()..start();
-  final layout = const PanelDetector().analyzeImageBytes(bytes);
+  final layout = const PanelDetector().analyzeImageBytes(bytes, ocrBlocks: ocr);
   stdout.writeln('tempo: ${sw.elapsedMilliseconds} ms');
   final image = img.decodeImage(bytes)!;
   final w = image.width, h = image.height;

@@ -96,7 +96,7 @@ class TextDetector {
     for (final block in blocks) {
       final box = block.map((l) => l.box).reduce((a, b) => a.union(b));
       final lineH = block.map((l) => l.height).reduce(math.max);
-      final balloon = _balloon(g, block, box, lineH);
+      final balloon = _balloon(g, [for (final l in block) l.box], box, lineH);
       final contrast = _blockContrast(g, box);
       final ok = _looksLikeText(g, block, balloon != null, contrast);
       debugBlock?.call(box, ok, '${balloon != null ? 'BALAO ' : ''}c=$contrast ${_describe(g, block)}');
@@ -104,6 +104,62 @@ class TextDetector {
       regions.add(TextRegion(box, balloon ?? box.inflate(math.max(2, lineH.round()), w, h), inBalloon: balloon != null));
     }
     return _merge(regions, w, h);
+  }
+
+  /// Alvos a partir de texto achado por OCR (ML Kit no celular), em pixels
+  /// de [g]. O OCR só faz o papel de achar as linhas (é ele que sabe o que é
+  /// letra em qualquer estilo de desenho); daqui em diante é o mesmo caminho
+  /// da heurística: linhas empilhadas viram blocos, cada bloco acha o seu
+  /// balão, e balões colados ficam separados. Os blocos do OCR são ignorados
+  /// porque ele às vezes junta balões vizinhos num bloco só.
+  List<TextRegion> fromTextBlocks(LumaGrid g, List<List<TextBox>> blocks) {
+    final lines = [
+      for (final b in blocks)
+        for (final l in b)
+          if (l.width > 0 && l.height > 0) _Line([_Glyph(l.left, l.top, l.right, l.bottom, l.area)]),
+    ];
+    final found = <(TextBox, double, TextBox?)>[];
+    for (final block in _blocks(lines)) {
+      final box = block.map((l) => l.box).reduce((a, b) => a.union(b));
+      final lineH = block.map((l) => l.height).reduce(math.max);
+      final balloon = _balloon(g, [for (final l in block) l.box], box, lineH);
+      // O OCR às vezes lê textura do desenho como letra: sem tinta forte, fora.
+      final contrast = _blockContrast(g, box);
+      final ok = contrast >= (balloon != null ? 60 : 100);
+      debugBlock?.call(box, ok, 'ocr ${balloon != null ? 'BALAO ' : ''}c=$contrast');
+      if (ok) found.add((box, lineH, balloon));
+    }
+    final regions = <TextRegion>[];
+    for (final (box, lineH, balloon) in found) {
+      final loose = box.inflate(math.max(2, lineH.round()), g.width, g.height);
+      if (balloon == null) {
+        regions.add(TextRegion(box, loose));
+        continue;
+      }
+      // Dois blocos de texto na mesma região clara são balões colados (o
+      // contorno se sobrepõe e a abertura não separa): cada um fica com o
+      // seu texto e meia linha de folga, sem sair da região.
+      final shared = found.any((o) => o.$1 != box && o.$3 != null && _overlapFraction(o.$3!, balloon) >= 0.5);
+      if (!shared) {
+        regions.add(TextRegion(box, balloon, inBalloon: true));
+        continue;
+      }
+      final half = box.inflate(math.max(2, (lineH * 0.5).round()), g.width, g.height);
+      regions.add(TextRegion(
+          box,
+          TextBox(math.max(balloon.left, half.left), math.max(balloon.top, half.top), math.min(balloon.right, half.right),
+              math.min(balloon.bottom, half.bottom)),
+          inBalloon: true));
+    }
+    return _merge(regions, g.width, g.height);
+  }
+
+  /// Quanto [a] e [b] se cobrem, em fração da menor.
+  static double _overlapFraction(TextBox a, TextBox b) {
+    final w = math.min(a.right, b.right) - math.max(a.left, b.left);
+    final h = math.min(a.bottom, b.bottom) - math.max(a.top, b.top);
+    if (w <= 0 || h <= 0) return 0;
+    return w * h / math.max(1, math.min(a.area, b.area));
   }
 
   // ---------- Tinta ----------
@@ -360,7 +416,9 @@ class TextDetector {
   /// morfológica corta o rabicho e as pontes estreitas entre balões colados,
   /// então cada balão vira um alvo. Se a região vazar (balão sem contorno
   /// sobre um fundo da mesma cor), fica o texto com uma linha de folga.
-  static TextBox? _balloon(LumaGrid g, List<_Line> block, TextBox text, double lineH) {
+  /// [lines]: todo texto que conta como "papel" (as letras não furam o
+  /// balão); [seeds]: as linhas de onde o balão cresce (padrão: [lines]).
+  static TextBox? _balloon(LumaGrid g, List<TextBox> lines, TextBox text, double lineH, {List<TextBox>? seeds}) {
     // Fundo das letras: a mediana de uma moldura fina logo em volta do bloco
     // (dentro dele, letras grossas podem ser maioria) ou, se não der, a
     // mediana dentro do bloco (recordatório com margem mais fina que a moldura).
@@ -370,7 +428,7 @@ class TextDetector {
       final bg = _median(g, outside ? ring : text, outside ? text : null);
       if (bg == null || tried.any((t) => (t.$1 - bg.$1).abs() < 15 && (t.$2 - bg.$2).abs() < 15)) continue;
       tried.add(bg);
-      final box = _balloonWith(g, block, text, lineH, bg.$1, bg.$2);
+      final box = _balloonWith(g, lines, seeds ?? lines, text, lineH, bg.$1, bg.$2);
       if (box != null) return box;
     }
     return null;
@@ -394,8 +452,10 @@ class TextDetector {
     return (lums[lums.length ~/ 2], chromas.isEmpty ? 0 : chromas[chromas.length ~/ 2]);
   }
 
-  static TextBox? _balloonWith(LumaGrid g, List<_Line> block, TextBox text, double lineH, int bg, int bgC) {
-    final pad = (lineH * 6).round();
+  static TextBox? _balloonWith(
+      LumaGrid g, List<TextBox> lines, List<TextBox> seeds, TextBox text, double lineH, int bg, int bgC) {
+    // Uma linha sozinha (OCR) pode estar num balão de muitas linhas: janela maior.
+    final pad = (lineH * (seeds.length == 1 && lines.length > 1 ? 14 : 6)).round();
     final win = text.inflate(pad, g.width, g.height);
     final ww = win.width, wh = win.height;
     if (ww <= 0 || wh <= 0) return null;
@@ -413,8 +473,7 @@ class TextDetector {
         mask[y * ww + x] = similar ? 1 : 0;
       }
     }
-    for (final line in block) {
-      final b = line.box;
+    for (final b in lines) {
       for (var y = math.max(b.top - 1, win.top); y < math.min(b.bottom + 1, win.bottom); y++) {
         for (var x = math.max(b.left - 1, win.left); x < math.min(b.right + 1, win.right); x++) {
           mask[(y - win.top) * ww + (x - win.left)] = 1;
@@ -430,20 +489,19 @@ class TextDetector {
     }
     // As linhas de texto ficam sempre (num recordatório justo a abertura
     // apagaria a faixa inteira de uma linha só).
-    for (final line in block) {
-      final b = line.box;
-      for (var y = b.top; y < b.bottom; y++) {
-        for (var x = b.left; x < b.right; x++) {
+    for (final b in lines) {
+      for (var y = math.max(b.top, win.top); y < math.min(b.bottom, win.bottom); y++) {
+        for (var x = math.max(b.left, win.left); x < math.min(b.right, win.right); x++) {
           opened[(y - win.top) * ww + (x - win.left)] = 1;
         }
       }
     }
 
-    final first = _region(opened, ww, wh, win, g, block, text, lineH);
+    final first = _region(opened, ww, wh, win, g, seeds, text, lineH);
     if (first != null) return first;
     // Recordatório justo: a margem em volta do texto é mais fina que a
     // abertura. Tenta sem abrir, mas só aceita uma caixa bem colada ao texto.
-    final tight = _region(mask, ww, wh, win, g, block, text, lineH);
+    final tight = _region(mask, ww, wh, win, g, seeds, text, lineH);
     if (tight == null) return null;
     if (tight.width > text.width + lineH * 3 || tight.height > text.height + lineH * 3) return null;
     return tight;
@@ -452,10 +510,9 @@ class TextDetector {
   /// Componente da máscara que contém o meio das linhas de texto, se for um
   /// balão plausível.
   static TextBox? _region(
-      Uint8List opened, int ww, int wh, TextBox win, LumaGrid g, List<_Line> block, TextBox text, double lineH) {
+      Uint8List opened, int ww, int wh, TextBox win, LumaGrid g, List<TextBox> lines, TextBox text, double lineH) {
     final seeds = <int>[];
-    for (final line in block) {
-      final b = line.box;
+    for (final b in lines) {
       final y = ((b.top + b.bottom) ~/ 2) - win.top;
       for (var x = b.left - win.left; x < b.right - win.left; x++) {
         if (opened[y * ww + x] == 1) seeds.add(y * ww + x);

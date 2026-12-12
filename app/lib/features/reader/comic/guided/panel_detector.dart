@@ -27,7 +27,10 @@ class PanelDetector {
   final int textMinSide;
 
   /// Decodifica a imagem e analisa. Pensado para rodar em `Isolate.run`.
-  PageLayout analyzeImageBytes(Uint8List bytes, {bool rightToLeft = false}) {
+  ///
+  /// [ocrBlocks]: texto já achado por OCR (blocos de linhas, normalizados na
+  /// página). Sem ele, o texto é procurado pela heurística do [TextDetector].
+  PageLayout analyzeImageBytes(Uint8List bytes, {bool rightToLeft = false, List<List<NRect>>? ocrBlocks}) {
     final decoded = img.decodeImage(bytes);
     if (decoded == null) return PageLayout.empty;
     img.Image resized(double scale) => scale < 1
@@ -42,12 +45,16 @@ class PanelDetector {
     // menor em até [textMinSide] px.
     final forText = resized(textMinSide / math.min(decoded.width, decoded.height));
     return analyze(LumaGrid.fromImage(small),
-        textGrid: LumaGrid.fromImage(forText), rightToLeft: rightToLeft, aspectRatio: decoded.width / decoded.height);
+        textGrid: LumaGrid.fromImage(forText),
+        rightToLeft: rightToLeft,
+        aspectRatio: decoded.width / decoded.height,
+        ocrBlocks: ocrBlocks);
   }
 
   /// [textGrid] é a mesma página numa resolução maior para achar o texto
   /// (por padrão, a própria [grid]).
-  PageLayout analyze(LumaGrid grid, {LumaGrid? textGrid, bool rightToLeft = false, double? aspectRatio}) {
+  PageLayout analyze(LumaGrid grid,
+      {LumaGrid? textGrid, bool rightToLeft = false, double? aspectRatio, List<List<NRect>>? ocrBlocks}) {
     final rects = <_IRect>[];
     _xyCut(grid, grid.borderMedian(), _IRect(0, 0, grid.width, grid.height), rects, rightToLeft, 0, 0);
 
@@ -60,7 +67,16 @@ class PanelDetector {
     // Texto: onde houver letreiro, a leitura guiada dá zoom.
     final tg = textGrid ?? grid;
     final texts = [
-      for (final t in const TextDetector().detect(tg))
+      for (final t in ocrBlocks == null
+          ? const TextDetector().detect(tg)
+          : const TextDetector().fromTextBlocks(tg, [
+              for (final block in ocrBlocks)
+                [
+                  for (final l in block)
+                    TextBox((l.left * tg.width).floor().clamp(0, tg.width), (l.top * tg.height).floor().clamp(0, tg.height),
+                        (l.right * tg.width).ceil().clamp(0, tg.width), (l.bottom * tg.height).ceil().clamp(0, tg.height)),
+                ],
+            ]))
         (
           text: NRect(t.text.left / tg.width, t.text.top / tg.height, t.text.right / tg.width, t.text.bottom / tg.height),
           target: NRect(
