@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -22,6 +23,7 @@ class AppSettings extends ChangeNotifier {
   static const _kComicRtl = 'comic.rightToLeft';
   static const _kGuidedBalloons = 'comic.guidedBalloons';
   static const _kGuidedStyle = 'comic.guidedStyle';
+  static const _kGuidedSpots = 'comic.guidedSpots.';
   static const _kDailyGoal = 'profile.dailyGoalMinutes';
   static const _kDailyPages = 'profile.dailyGoalPages';
   static const _kReminders = 'profile.reminders';
@@ -92,6 +94,38 @@ class AppSettings extends ChangeNotifier {
 
   /// Estilo da leitura guiada: 'popup' (texto ampliado por cima da página),
   /// 'balloons' (quadros e textos) ou 'panels' (só quadros).
+  /// Último texto (ou quadro) visto em cada página de um quadrinho na leitura
+  /// guiada: número da página -> posição (1 = primeiro alvo). Fica guardado
+  /// mesmo saindo da leitura guiada ou fechando o quadrinho.
+  Map<int, int> guidedSpots(String itemId) {
+    final raw = _prefs.getString('$_kGuidedSpots$itemId');
+    if (raw == null) return {};
+    try {
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+      return {for (final e in map.entries) int.parse(e.key): (e.value as num).toInt()};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  /// Guarda (ou, com [step] null, esquece) o último alvo visto na página [page].
+  /// Não avisa os ouvintes: é estado do leitor, não uma preferência da tela.
+  Future<void> setGuidedSpot(String itemId, int page, int? step) async {
+    final spots = guidedSpots(itemId);
+    if (step == null) {
+      if (spots.remove(page) == null) return;
+    } else {
+      if (spots[page] == step) return;
+      spots[page] = step;
+    }
+    final key = '$_kGuidedSpots$itemId';
+    if (spots.isEmpty) {
+      await _prefs.remove(key);
+    } else {
+      await _prefs.setString(key, jsonEncode({for (final e in spots.entries) '${e.key}': e.value}));
+    }
+  }
+
   String get guidedStyle {
     final style = _prefs.getString(_kGuidedStyle);
     if (style != null) return style;

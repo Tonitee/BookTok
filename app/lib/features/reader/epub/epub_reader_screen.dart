@@ -314,7 +314,7 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
   /// Vira com a animação da folha.
   void _turn(bool forward) => _curl.currentState?.turn(forward);
 
-  /// Bordas viram a página; o meio (zona segura) só mostra/esconde os controles.
+  /// Só os cantos viram a página; tocar no resto mostra/esconde os controles.
   void _onTapUp(TapUpDetails details, double width) {
     if (_selection != null) return setState(() => _selection = null);
     switch (ReaderZones.of(details.localPosition.dx, width)) {
@@ -541,6 +541,7 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
         return PageCurl(
           key: _curl,
           enabled: selection == null,
+          verticalSwipe: true,
           canTurn: _canTurn,
           onTurn: _turnNow,
           paperColor: colors.background,

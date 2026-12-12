@@ -19,6 +19,7 @@ import '../widgets/reader_overlay.dart';
 import '../widgets/reader_zones.dart';
 import '../widgets/zoomable_page.dart';
 import 'comic_archive.dart';
+import 'comic_options_sheet.dart';
 import 'guided/guided_overlay.dart';
 import 'guided/text_popup.dart' show pageRectIn;
 import 'guided/guided_steps.dart';
@@ -76,6 +77,10 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> with SingleTicker
   /// Mostra por cima da página as áreas achadas (para conferir a detecção).
   bool _showDetected = false;
 
+  /// Último alvo visto em cada página (ver [AppSettings.guidedSpots]): o
+  /// primeiro swipe para cima numa página volta direto para ele.
+  Map<int, int> _spots = {};
+
   /// Swipe feito antes da página terminar de ser analisada: segue quando ficar pronta.
   int? _waitingPage;
   final _focus = FocusNode();
@@ -89,6 +94,7 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> with SingleTicker
     // dispose: grava ao esconder.
     _lifecycle = AppLifecycleListener(onHide: _saveProgress);
     _item = widget.item;
+    _spots = context.read<AppSettings>().guidedSpots(_item.id);
     _open();
   }
 
@@ -304,9 +310,37 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> with SingleTicker
   /// Conclui na hora uma passagem da leitura guiada que ainda está animando.
   void _finishGuide() {
     final to = _toStep;
-    if (to != null && _guideTarget == 1) _step = to;
+    if (to != null && _guideTarget == 1) {
+      _step = to;
+      _remember(_page, to);
+    }
     _toStep = null;
     _guide.value = 0;
+  }
+
+  /// Guarda em que texto (ou quadro) da página o leitor está. Depois do último
+  /// fica o último; voltar para a página limpa do começo esquece.
+  void _remember(int page, int step) {
+    final count = _targetsOf(page).length;
+    final int? spot = step <= 0 || count == 0 ? null : step.clamp(1, count);
+    if (_spots[page] == spot) return;
+    if (spot == null) {
+      _spots.remove(page);
+    } else {
+      _spots[page] = spot;
+    }
+    _settings.setGuidedSpot(_item.id, page, spot);
+  }
+
+  /// Para onde vai um passo da leitura guiada na página atual. Numa página
+  /// limpa com um texto guardado, o swipe para cima continua de onde parou.
+  ({int pageDelta, int step}) _move(bool forward) {
+    final count = _targetsOf(_page).length;
+    final spot = _spots[_page];
+    if (forward && _step == 0 && spot != null && count > 0) {
+      return (pageDelta: 0, step: spot.clamp(1, count));
+    }
+    return guidedMove(step: _step, count: count, forward: forward);
   }
 
   void _animateGuide(double target, {Duration? duration}) {
@@ -332,7 +366,7 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> with SingleTicker
     }
     _landing?.cancel();
     setState(_finishGuide);
-    final move = guidedMove(step: _step, count: _targetsOf(_page).length, forward: forward);
+    final move = _move(forward);
     if (move.pageDelta != 0) {
       _turnGuided(forward);
       return;
@@ -374,7 +408,7 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> with SingleTicker
     final forward = _dragDy < 0; // para cima avança
     final layout = _layoutOf(_page);
     if (layout == null) return;
-    final move = guidedMove(step: _step, count: _targetsOf(_page).length, forward: forward);
+    final move = _move(forward);
     _dragMove = move;
     setState(() {
       if (move.pageDelta != 0) {
@@ -427,6 +461,44 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> with SingleTicker
     return KeyEventResult.handled;
   }
 
+  /// Volta a página para o estado limpo (sem destaque aberto).
+  void _resetGuided() {
+    setState(() {
+      _step = 0;
+      _toStep = null;
+      _guide.value = 0;
+    });
+  }
+
+  /// Menu do quadrinho: estilo da leitura guiada, sentido da leitura e a
+  /// conferência das áreas achadas, num painel de vidro acima da ilha.
+  void _showOptions() {
+    final settings = _settings;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.transparent,
+      elevation: 0,
+      isScrollControlled: true,
+      builder: (ctx) => ChangeNotifierProvider.value(
+        value: settings,
+        child: ComicOptionsSheet(
+          showDetected: _showDetected,
+          onGuidedStyle: (v) {
+            settings.setGuidedStyle(v);
+            _resetGuided();
+          },
+          onRightToLeft: (v) {
+            settings.setComicRightToLeft(v);
+            _resetGuided();
+            _analyzeAround(_page);
+          },
+          onShowDetected: (v) => setState(() => _showDetected = v),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<AppSettings>();
@@ -446,45 +518,12 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> with SingleTicker
               onSeek: (v) => _goTo(v, animate: false),
             ),
       actions: [
-        if (archive != null) ...[
-          PopupMenuButton<String>(
-            tooltip: 'Leitura guiada (swipe para cima e para baixo)',
-            icon: const Icon(Icons.center_focus_strong),
-            initialValue: settings.guidedStyle,
-            onSelected: (v) {
-              if (v == 'debug') {
-                setState(() => _showDetected = !_showDetected);
-                return;
-              }
-              settings.setGuidedStyle(v);
-              setState(() {
-                _step = 0;
-                _toStep = null;
-                _guide.value = 0;
-              });
-            },
-            itemBuilder: (_) => [
-              const PopupMenuItem(value: 'popup', child: Text('Texto em destaque')),
-              const PopupMenuItem(value: 'balloons', child: Text('Quadros e textos')),
-              const PopupMenuItem(value: 'panels', child: Text('Só quadros')),
-              const PopupMenuDivider(),
-              CheckedPopupMenuItem(value: 'debug', checked: _showDetected, child: const Text('Mostrar áreas achadas')),
-            ],
-          ),
+        if (archive != null)
           IconButton(
-            tooltip: rtl ? 'Direita para a esquerda' : 'Esquerda para a direita',
-            icon: Icon(rtl ? Icons.format_textdirection_r_to_l : Icons.format_textdirection_l_to_r),
-            onPressed: () {
-              settings.setComicRightToLeft(!rtl);
-              setState(() {
-                _step = 0;
-                _toStep = null;
-                _guide.value = 0;
-              });
-              _analyzeAround(_page);
-            },
+            tooltip: 'Opções do quadrinho',
+            icon: const Icon(Icons.tune),
+            onPressed: _showOptions,
           ),
-        ],
       ],
       child: Focus(
         focusNode: _focus,
@@ -581,12 +620,6 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> with SingleTicker
                 right: 16,
                 bottom: MediaQuery.paddingOf(context).bottom + (_chrome ? 96 : 16),
                 child: const _Badge(text: 'Procurando os textos…', busy: true),
-              )
-            else if (_chrome && _layoutOf(_page) != null)
-              Positioned(
-                right: 16,
-                top: MediaQuery.paddingOf(context).top + 72,
-                child: _Badge(text: _guidedInfo()),
               ),
           ],
         ),
@@ -623,15 +656,6 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> with SingleTicker
         );
       },
     );
-  }
-
-  String _guidedInfo() {
-    final count = _targetsOf(_page).length;
-    final popup = _mode == GuidedMode.textPopup;
-    final noun = popup ? (count == 1 ? 'texto' : 'textos') : (count == 1 ? 'quadro' : 'quadros');
-    if (count == 0) return popup ? 'Sem texto detectado nesta página' : 'Sem quadros detectados nesta página';
-    if (_step >= 1 && _step <= count) return '${popup ? 'texto' : 'passo'} $_step de $count';
-    return '$count $noun · deslize para cima';
   }
 }
 
