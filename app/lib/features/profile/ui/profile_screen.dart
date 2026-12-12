@@ -196,7 +196,10 @@ class _ProfilePeriodStatsState extends State<ProfilePeriodStats> {
               _anchor = DateTime(anchor.year, i + 1);
             }),
           ),
-        if (items.isEmpty)
+        // Perfil de outra pessoa: o servidor só manda os totais por dia, sem os livros.
+        if (!profile.isOwn)
+          const SizedBox(height: 8)
+        else if (items.isEmpty)
           Padding(
             padding: const EdgeInsets.all(16),
             child: Text(
