@@ -41,10 +41,11 @@ public static class AccountEndpoints
     {
         var section = configuration.GetSection(AuthOptions.Section);
         services.Configure<AuthOptions>(section);
-        // Sem Auth:JwtKey, deriva da chave de acesso (estável entre reinícios do Render).
+        // Sem Auth:JwtKey, deriva da antiga chave de acesso Api:Key, se ainda existir no servidor
+        // (estável entre reinícios do Render; assim ninguém perde o login).
         // Sem nenhuma das duas (desenvolvimento), os tokens valem só até o processo reiniciar.
         var configuredKey = section.GetValue<string>(nameof(AuthOptions.JwtKey));
-        if (string.IsNullOrWhiteSpace(configuredKey) && configuration[Security.ApiKeyEndpointFilter.ConfigKey] is { Length: > 0 } apiKey)
+        if (string.IsNullOrWhiteSpace(configuredKey) && configuration["Api:Key"] is { Length: > 0 } apiKey)
             configuredKey = "lido-jwt|" + apiKey;
         var key = new SymmetricSecurityKey(string.IsNullOrWhiteSpace(configuredKey)
             ? RandomNumberGenerator.GetBytes(64)

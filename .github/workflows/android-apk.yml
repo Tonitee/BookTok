@@ -30,7 +30,7 @@ jobs:
       - run: flutter pub get
       # O release usa a chave de debug (app pessoal, instalado à mão).
       # Servidor padrão do app: a variável do repositório BACKEND_URL, se existir;
-      # senão, a API no Render. A chave de acesso NÃO entra no APK (vai nas Configurações).
+      # senão, a API no Render. Não há chave de acesso nem tela de servidor no app.
       - run: flutter build apk --${{ inputs.build_mode }} --dart-define=BACKEND_URL=${{ vars.BACKEND_URL || 'https://booktok-api.onrender.com' }}
       - name: Renomear APK
         id: apk

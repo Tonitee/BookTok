@@ -14,7 +14,7 @@ services:
     restart: unless-stopped
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      Api__Key: ${API_KEY:?defina API_KEY no .env}
+      Auth__JwtKey: ${JWT_KEY:?defina JWT_KEY no .env}
       Catalog__ComicVine__ApiKey: ${COMICVINE_API_KEY:-}
       Catalog__GoogleBooks__ApiKey: ${GOOGLE_BOOKS_API_KEY:-}
       ConnectionStrings__Postgres: Host=db;Database=booktok;Username=booktok;Password=${POSTGRES_PASSWORD}

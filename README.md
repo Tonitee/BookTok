@@ -62,7 +62,7 @@ dotnet user-secrets --project src/BookTok.Api set "Catalog:ComicVine:ApiKey" "SU
 
 A API roda no plano grátis do Render (Docker, `render.yaml`) com o Postgres no Neon,
 e é publicada sozinha a cada push na `main` depois do CI. Passo a passo em
-[deploy/README.md](deploy/README.md). Quando o servidor tem `Api__Key` configurada,
-as rotas `/api` exigem o cabeçalho `X-Api-Key` (o app manda a chave salva em Configurações).
+[deploy/README.md](deploy/README.md). Não há chave de acesso: rotas de conta exigem
+login e o resto tem limite de pedidos por IP.
 
 Mais detalhes em [app/README.md](app/README.md) e [backend/README.md](backend/README.md).

@@ -28,6 +28,7 @@ builder.Services.AddCatalog(builder.Configuration);
 builder.Services.AddLidoData(builder.Configuration);
 builder.Services.AddAccounts(builder.Configuration);
 builder.Services.AddIdentify();
+builder.Services.AddLidoRateLimits();
 builder.Services.AddSingleton(TimeProvider.System);
 
 // Uploads grandes (quadrinhos e PDFs).
@@ -70,7 +71,7 @@ app.UseRateLimiter();
 app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = check => !check.Tags.Contains("db") });
 app.MapHealthChecks("/health/db", new HealthCheckOptions { Predicate = check => check.Tags.Contains("db") });
 
-var api = app.MapGroup("/api").AddEndpointFilter<ApiKeyEndpointFilter>();
+var api = app.MapGroup("/api").RequireRateLimiting(RateLimits.Api);
 api.MapStatusEndpoints();
 api.MapConversionEndpoints();
 api.MapCatalogEndpoints();
