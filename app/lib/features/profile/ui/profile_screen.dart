@@ -39,8 +39,8 @@ class ProfileScreen extends StatelessWidget {
                   ReadingHeatmap(),
                   PostsSection(),
                   SizedBox(height: 22),
-                  _PeriodStats(),
-                  _AchievementsSection(),
+                  ProfilePeriodStats(),
+                  ProfileAchievementsSection(),
                   _SectionTitle('Metas diárias'),
                   _SectionCard(child: _GoalSection()),
                   _SectionTitle('Lembretes'),
@@ -96,14 +96,14 @@ class _SectionCard extends StatelessWidget {
 }
 
 /// Leituras agrupadas por dia, mês ou ano, com navegação entre períodos.
-class _PeriodStats extends StatefulWidget {
-  const _PeriodStats();
+class ProfilePeriodStats extends StatefulWidget {
+  const ProfilePeriodStats({super.key});
 
   @override
-  State<_PeriodStats> createState() => _PeriodStatsState();
+  State<ProfilePeriodStats> createState() => _ProfilePeriodStatsState();
 }
 
-class _PeriodStatsState extends State<_PeriodStats> {
+class _ProfilePeriodStatsState extends State<ProfilePeriodStats> {
   StatsPeriod _period = StatsPeriod.day;
   DateTime? _anchor;
 
@@ -196,7 +196,10 @@ class _PeriodStatsState extends State<_PeriodStats> {
               _anchor = DateTime(anchor.year, i + 1);
             }),
           ),
-        if (items.isEmpty)
+        // Perfil de outra pessoa: o servidor só manda os totais por dia, sem os livros.
+        if (!profile.isOwn)
+          const SizedBox(height: 8)
+        else if (items.isEmpty)
           Padding(
             padding: const EdgeInsets.all(16),
             child: Text(
@@ -416,8 +419,8 @@ class _GoalTile extends StatelessWidget {
   }
 }
 
-class _AchievementsSection extends StatelessWidget {
-  const _AchievementsSection();
+class ProfileAchievementsSection extends StatelessWidget {
+  const ProfileAchievementsSection({super.key});
 
   @override
   Widget build(BuildContext context) {

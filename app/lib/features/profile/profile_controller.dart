@@ -39,6 +39,21 @@ class ProfileController extends ChangeNotifier {
   bool _loading = true;
 
   bool get loading => _loading;
+
+  /// Perfil do próprio usuário (editável). O perfil público de outra pessoa
+  /// reaproveita as mesmas telas com uma subclasse só de leitura.
+  bool get isOwn => true;
+
+  /// Foto vinda do servidor (perfil de outra pessoa); null usa [avatar].
+  ImageProvider? get remoteAvatar => null;
+
+  /// Troca as sessões mostradas (perfil público montado com dados do servidor).
+  @protected
+  void showStats(ReadingStats stats) {
+    _stats = stats;
+    _loading = false;
+    notifyListeners();
+  }
   ReadingStats get stats => _stats;
 
   Duration get dailyGoal => Duration(minutes: settings.dailyGoalMinutes);
@@ -95,6 +110,9 @@ class ProfileController extends ChangeNotifier {
   int _avatarVersion = 0;
 
   File get _avatarFile => File(p.join(repository.root.path, 'avatar'));
+
+  /// Arquivo da foto (pode não existir), para enviar ao perfil público.
+  File get avatarFile => _avatarFile;
 
   /// Copia a imagem em [path] como foto do perfil.
   Future<void> setAvatar(String path) async {

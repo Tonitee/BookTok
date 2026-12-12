@@ -50,7 +50,7 @@ class ProfileCard extends StatelessWidget {
                   child: InkWell(
                     key: const Key('profile-name'),
                     borderRadius: BorderRadius.circular(10),
-                    onTap: () => _editName(context, profile),
+                    onTap: profile.isOwn ? () => _editName(context, profile) : null,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -68,8 +68,10 @@ class ProfileCard extends StatelessWidget {
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 6),
-                            Icon(Icons.edit_outlined, size: 16, color: muted),
+                            if (profile.isOwn) ...[
+                              const SizedBox(width: 6),
+                              Icon(Icons.edit_outlined, size: 16, color: muted),
+                            ],
                           ],
                         ),
                         const SizedBox(height: 2),
@@ -157,6 +159,7 @@ class _Avatar extends StatelessWidget {
     final profile = context.watch<ProfileController>();
     final scheme = Theme.of(context).colorScheme;
     final photo = profile.avatar;
+    final remote = profile.remoteAvatar;
     final initials = profile.name
         .split(RegExp(r'\s+'))
         .where((w) => w.isNotEmpty)
@@ -166,11 +169,11 @@ class _Avatar extends StatelessWidget {
     final timeColor = GoalColors.time(context);
 
     return Semantics(
-      button: true,
-      label: photo == null ? 'Adicionar foto do perfil' : 'Trocar foto do perfil',
+      button: profile.isOwn,
+      label: !profile.isOwn ? 'Foto de ${profile.name}' : photo == null ? 'Adicionar foto do perfil' : 'Trocar foto do perfil',
       child: GestureDetector(
         key: const Key('profile-avatar'),
-        onTap: () => _choose(context, profile),
+        onTap: profile.isOwn ? () => _choose(context, profile) : null,
         child: Stack(
           clipBehavior: Clip.none,
           children: [
@@ -183,7 +186,9 @@ class _Avatar extends StatelessWidget {
                 border: Border.all(color: timeColor.withValues(alpha: 0.7), width: 2),
               ),
               child: ClipOval(
-                child: photo != null
+                child: remote != null
+                    ? Image(image: remote, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.shrink())
+                    : photo != null
                     ? Image.file(photo, key: ValueKey(profile.avatarVersion), fit: BoxFit.cover)
                     : DecoratedBox(
                         decoration: BoxDecoration(color: timeColor.withValues(alpha: 0.18)),
@@ -203,7 +208,7 @@ class _Avatar extends StatelessWidget {
                       ),
               ),
             ),
-            Positioned(
+            if (profile.isOwn) Positioned(
               right: -2,
               bottom: -2,
               child: Container(

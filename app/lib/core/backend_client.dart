@@ -65,6 +65,21 @@ class BackendClient {
     return jsonDecode(utf8.decode(response.bodyBytes));
   }
 
+  /// Envia bytes crus (ex.: foto do perfil em JPEG). Devolve o JSON da resposta (null se vier vazia).
+  Future<Object?> sendBytes(String method, String path, List<int> bytes, {String contentType = 'application/octet-stream'}) async {
+    final response = await _send(() {
+      final request = http.Request(method, uri(path))
+        ..headers.addAll({'Accept': 'application/json', 'Content-Type': contentType, ..._authHeaders})
+        ..bodyBytes = bytes;
+      return _http.send(request).then(http.Response.fromStream);
+    });
+    if (response.bodyBytes.isEmpty) return null;
+    return jsonDecode(utf8.decode(response.bodyBytes));
+  }
+
+  /// Cabeçalhos para imagens servidas pela API (Image.network), como as fotos de perfil.
+  Map<String, String> get imageHeaders => _authHeaders;
+
   Future<Map<String, Object?>> postJson(String path, Object body) async =>
       ((await sendJson('POST', path, body)) as Map).cast<String, Object?>();
 

@@ -16,6 +16,10 @@ public sealed class LidoDb(DbContextOptions<LidoDb> options) : DbContext(options
     public DbSet<ExternalId> ExternalIds => Set<ExternalId>();
     public DbSet<UserBook> UserBooks => Set<UserBook>();
     public DbSet<ReadingSessionRecord> ReadingSessions => Set<ReadingSessionRecord>();
+    public DbSet<Post> Posts => Set<Post>();
+    public DbSet<PostComment> Comments => Set<PostComment>();
+    public DbSet<Report> Reports => Set<Report>();
+    public DbSet<UserAvatar> Avatars => Set<UserAvatar>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -78,6 +82,8 @@ public sealed class LidoDb(DbContextOptions<LidoDb> options) : DbContext(options
             e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Edition>().WithMany().HasForeignKey(x => x.EditionId).OnDelete(DeleteBehavior.SetNull);
         });
+
+        SocialModel.Configure(b);
     }
 }
 
@@ -96,6 +102,13 @@ public sealed class User
 
     public string DisplayName { get; set; } = "";
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    /// <summary>Metas diárias que o app envia (a ofensiva e o anel do perfil público saem delas).</summary>
+    public int GoalMinutes { get; set; } = 20;
+    public int GoalPages { get; set; } = 20;
+
+    /// <summary>Fuso do celular em minutos (Brasília = -180), para saber onde começa o "hoje" do usuário.</summary>
+    public int UtcOffsetMinutes { get; set; } = -180;
 }
 
 /// <summary>A obra (ex.: "Harry Potter e a Pedra Filosofal"), igual em toda edição e idioma. Em HQs, a série.</summary>

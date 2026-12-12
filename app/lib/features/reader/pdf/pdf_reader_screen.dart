@@ -212,7 +212,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
     if (post != null && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('Post publicado no seu perfil'),
+          content: const Text('Post publicado no feed'),
           action: SnackBarAction(label: 'Compartilhar', onPressed: () => openPostShare(context, post)),
         ),
       );

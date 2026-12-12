@@ -1,13 +1,17 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:booktok/core/app_settings.dart';
 import 'package:booktok/core/backend_client.dart';
+import 'package:booktok/features/account/account_controller.dart';
 import 'package:booktok/features/library/data/library_repository.dart';
 import 'package:booktok/features/library/domain/library_item.dart';
 import 'package:booktok/features/library/library_controller.dart';
 import 'package:booktok/features/posts/data/posts_repository.dart';
 import 'package:booktok/features/posts/posts_controller.dart';
 import 'package:booktok/features/reader/widgets/quote_selection.dart';
+import 'package:booktok/features/social/data/social_api.dart';
+import 'package:booktok/features/social/feed_controller.dart';
 import 'package:booktok/features/reader/comic/comic_reader_screen.dart';
 import 'package:booktok/features/reader/comic/guided/guided_overlay.dart';
 import 'package:booktok/features/reader/comic/guided/guided_steps.dart';
@@ -16,6 +20,8 @@ import 'package:booktok/features/reader/comic/guided/text_popup.dart';
 import 'package:booktok/features/reader/epub/epub_reader_screen.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -28,6 +34,10 @@ void main() {
   late LibraryController library;
   late AppSettings settings;
   late PostsController posts;
+  late BackendClient backend;
+  late AccountController account;
+  late FeedController feed;
+  final sentPosts = <Map<String, Object?>>[];
 
   setUp(() async {
     sources = Directory.systemTemp.createTempSync('booktok_rs_src_');
@@ -36,8 +46,38 @@ void main() {
       sources.deleteSync(recursive: true);
       libDir.deleteSync(recursive: true);
     });
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      'account.token': 'tok',
+      'account.expiresAt': DateTime.now().add(const Duration(days: 30)).toIso8601String(),
+      'account.user': jsonEncode({'id': 'u1', 'name': 'Antonio'}),
+    });
     settings = await AppSettings.load();
+    sentPosts.clear();
+    backend = BackendClient(settings, httpClient: MockClient((request) async {
+      if (request.method == 'POST' && request.url.path == '/api/posts') {
+        final body = (jsonDecode(request.body) as Map).cast<String, Object?>();
+        sentPosts.add(body);
+        return http.Response(
+          jsonEncode({
+            'id': 'srv-1',
+            'clientId': body['clientId'],
+            'author': {'id': 'u1', 'name': 'Antonio', 'reading': {'streak': 2}},
+            'book': {'title': body['bookTitle'], 'author': body['bookAuthor'], 'kind': body['bookKind']},
+            'text': body['text'],
+            'quote': body['quote'],
+            'quoteLocation': body['quoteLocation'],
+            'commentCount': 0,
+            'createdAt': DateTime.now().toUtc().toIso8601String(),
+            'mine': true,
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      return http.Response('{}', 404);
+    }));
+    account = AccountController(await SharedPreferences.getInstance(), backend);
+    feed = FeedController(SocialApi(backend));
     library = LibraryController(LibraryRepository(libDir));
     posts = PostsController(PostsRepository(Directory('${libDir.path}/profile')));
   });
@@ -45,7 +85,10 @@ void main() {
   Widget host(Widget child) => MultiProvider(
         providers: [
           ChangeNotifierProvider.value(value: settings),
-          Provider(create: (_) => BackendClient(settings)),
+          Provider.value(value: backend),
+          ChangeNotifierProvider.value(value: account),
+          Provider.value(value: feed.api),
+          ChangeNotifierProvider.value(value: feed),
           ChangeNotifierProvider.value(value: library),
           ChangeNotifierProvider.value(value: posts),
         ],
@@ -121,12 +164,24 @@ void main() {
     await tester.tap(find.byKey(const Key('quote-create-post')));
     await tester.pumpAndSettle();
     expect(find.text('Novo post'), findsOneWidget);
-    await tester.enterText(find.byKey(const Key('post-comment')), 'Que começo!');
-    await tester.tap(find.byKey(const Key('post-publish')));
+    await tester.enterText(find.byKey(const Key('compose-text')), 'Que começo!');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('compose-publish')));
     await settleIo(tester);
     await tester.pumpAndSettle();
 
+    // Foi para o feed (servidor) com livro e citação...
+    final sent = sentPosts.single;
+    expect(sent['bookTitle'], 'Dom Casmurro');
+    expect(sent['text'], 'Que começo!');
+    expect(sent['quote'] as String, startsWith('Uma noite'));
+    expect(sent['quoteLocation'] as String, startsWith('Capítulo 1'));
+    expect(feed.posts.single.id, 'srv-1');
+    expect(find.text('Post publicado no feed'), findsOneWidget);
+
+    // ...e ficou no aparelho também (perfil e compartilhar como imagem).
     final post = posts.posts.single;
+    expect(post.remoteId, 'srv-1');
     expect(post.quote, startsWith('Uma noite'));
     expect(post.comment, 'Que começo!');
     expect(post.itemId, item.id);
