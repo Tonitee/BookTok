@@ -11,6 +11,7 @@ import '../../library/domain/book_format.dart';
 import '../../library/domain/library_item.dart';
 import '../../library/library_controller.dart';
 import '../domain/book_identity.dart';
+import 'submit_book_screen.dart';
 
 /// Folha para escolher a que livro do catálogo o arquivo corresponde:
 /// palpites do servidor, busca manual e "não é nenhum destes".
@@ -109,6 +110,12 @@ class _IdentityPickerState extends State<IdentityPicker> {
     }
   }
 
+  Future<void> _register() async {
+    final navigator = Navigator.of(context);
+    final done = await navigator.push<bool>(MaterialPageRoute(builder: (_) => SubmitBookScreen(item: widget.item)));
+    if (done == true && mounted) navigator.pop();
+  }
+
   Future<void> _reject() async {
     await context.read<LibraryController>().rejectIdentity(widget.item);
     if (mounted) Navigator.pop(context);
@@ -166,7 +173,7 @@ class _IdentityPickerState extends State<IdentityPicker> {
                             child: Text(
                               _results == null
                                   ? 'Busque pelo título para achar o livro.'
-                                  : 'Nada encontrado. Tente outro título.',
+                                  : 'Nada encontrado. Tente outro título ou cadastre o livro.',
                               textAlign: TextAlign.center,
                               style: theme.textTheme.bodyMedium?.copyWith(color: muted),
                             ),
@@ -216,6 +223,11 @@ class _IdentityPickerState extends State<IdentityPicker> {
                     alignment: WrapAlignment.spaceBetween,
                     children: [
                       TextButton(onPressed: _busyId == null ? _search : null, child: const Text('Buscar')),
+                      TextButton(
+                        key: const Key('identity-register'),
+                        onPressed: _busyId == null ? _register : null,
+                        child: const Text('Cadastrar livro'),
+                      ),
                       if (identity?.status != IdentityStatus.notFound || matched != null)
                         TextButton(
                           onPressed: _busyId == null ? _reject : null,

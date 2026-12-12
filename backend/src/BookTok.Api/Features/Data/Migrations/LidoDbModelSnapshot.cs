@@ -18,7 +18,7 @@ namespace BookTok.Api.Features.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.16")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -34,6 +34,9 @@ namespace BookTok.Api.Features.Data.Migrations
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("Isbn13")
                         .HasMaxLength(13)
@@ -64,6 +67,8 @@ namespace BookTok.Api.Features.Data.Migrations
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CreatedByUserId");
 
                     b.HasIndex("Isbn13")
                         .IsUnique();
@@ -222,6 +227,9 @@ namespace BookTok.Api.Features.Data.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -245,6 +253,8 @@ namespace BookTok.Api.Features.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CreatedByUserId");
+
                     b.HasIndex("Kind", "MatchKey");
 
                     b.ToTable("works", (string)null);
@@ -252,6 +262,11 @@ namespace BookTok.Api.Features.Data.Migrations
 
             modelBuilder.Entity("BookTok.Api.Features.Data.Edition", b =>
                 {
+                    b.HasOne("BookTok.Api.Features.Data.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("BookTok.Api.Features.Data.Work", "Work")
                         .WithMany("Editions")
                         .HasForeignKey("WorkId")
@@ -303,6 +318,14 @@ namespace BookTok.Api.Features.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Edition");
+                });
+
+            modelBuilder.Entity("BookTok.Api.Features.Data.Work", b =>
+                {
+                    b.HasOne("BookTok.Api.Features.Data.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("BookTok.Api.Features.Data.Work", b =>

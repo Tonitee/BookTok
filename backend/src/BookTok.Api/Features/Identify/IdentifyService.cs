@@ -94,6 +94,46 @@ public sealed class IdentifyService(
         return ToMatch(edition);
     }
 
+    /// <summary>
+    /// Cadastro manual. Se o ISBN (ou a mesma obra e número) já existe, devolve o que
+    /// já está no catálogo em vez de duplicar.
+    /// </summary>
+    public async Task<SubmitBookResponse> SubmitAsync(SubmitBookRequest request, Guid userId, CancellationToken ct)
+    {
+        var isbn = Isbn.ToIsbn13(request.Isbn);
+        if (isbn is not null && await EditionByIsbnAsync(isbn, ct) is { } byIsbn) return new SubmitBookResponse(ToMatch(byIsbn), true);
+
+        var title = request.Title!.Trim();
+        var authors = request.Authors.Select(a => a.Trim()).Where(a => a.Length > 0).Distinct().Take(10).ToList();
+        var key = TextMatch.WorkKey(title, authors.FirstOrDefault());
+        var work = await db.Works.FirstOrDefaultAsync(w => w.Kind == request.Kind && w.MatchKey == key, ct);
+        var number = NormalizeNumber(request.Number);
+        if (work is not null && isbn is null)
+        {
+            var same = await db.Editions.Include(e => e.Work)
+                .FirstOrDefaultAsync(e => e.WorkId == work.Id && e.Isbn13 == null && e.IssueNumber == number, ct);
+            if (same is not null) return new SubmitBookResponse(ToMatch(same), true);
+        }
+
+        work ??= db.Works.Add(new Work
+        {
+            Kind = request.Kind,
+            Title = Truncate(title, 500),
+            Authors = authors,
+            Year = request.Year,
+            Publisher = Clean(request.Publisher, 200),
+            MatchKey = key,
+            CreatedByUserId = userId,
+        }).Entity;
+        var edition = NewEdition(work, isbn, number is null ? work.Title : $"{work.Title} #{number}", number,
+            Clean(request.Publisher, 200), request.Year, request.PageCount is > 0 and < 100_000 ? request.PageCount : null, Clean(request.Language, 20), null);
+        edition.CreatedByUserId = userId;
+        await db.SaveChangesAsync(ct);
+        return new SubmitBookResponse(ToMatch(edition), false);
+    }
+
+    private static string? Clean(string? s, int max) => string.IsNullOrWhiteSpace(s) ? null : Truncate(s.Trim(), max);
+
     public async Task<MatchedEdition?> GetEditionAsync(Guid editionId, CancellationToken ct)
     {
         var edition = await db.Editions.Include(e => e.Work).FirstOrDefaultAsync(e => e.Id == editionId, ct);

@@ -251,6 +251,34 @@ public class IdentifyAndShelfTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsJsonAsync($"/api/me/books/{Guid.NewGuid()}", new { status = "reading", progress = 0, updatedAt = t0 }, Json)).StatusCode);
     }
 
+    [PostgresFact]
+    public async Task User_can_submit_a_missing_book_and_others_find_it()
+    {
+        await using var factory = _db.CreateFactory(new FakeApiHandler());
+        var anon = factory.CreateClient();
+        var body = new { kind = "book", title = "Contos da Vila", authors = new[] { "Fulana de Tal" }, isbn = "978-0-7475-3269-9", publisher = "Editora Pequena", year = 2021, pageCount = 120 };
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anon.PostAsJsonAsync("/api/identify/submit", body)).StatusCode);
+
+        var (client, _) = await LidoDatabaseFixture.SignUpAsync(factory);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/identify/submit", new { kind = "book", title = "Sem autor" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/identify/submit", new { kind = "book", title = "X", authors = new[] { "A" }, isbn = "123" })).StatusCode);
+
+        var created = await (await client.PostAsJsonAsync("/api/identify/submit", body)).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(created.GetProperty("alreadyExisted").GetBoolean());
+        var editionId = created.GetProperty("edition").GetProperty("editionId").GetGuid();
+
+        // Mesmo ISBN de novo: não duplica.
+        var again = await (await client.PostAsJsonAsync("/api/identify/submit", body)).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(again.GetProperty("alreadyExisted").GetBoolean());
+        Assert.Equal(editionId, again.GetProperty("edition").GetProperty("editionId").GetGuid());
+
+        // Outra pessoa com o mesmo arquivo: acha pelo ISBN e pelo título sem chamar fonte externa.
+        var byIsbn = await Identify(anon, new { kind = "book", isbns = new[] { "9780747532699" } });
+        Assert.Equal(editionId, byIsbn.Match!.EditionId);
+        var byTitle = await Identify(anon, new { kind = "book", title = "Contos da Vila", author = "Fulana de Tal" });
+        Assert.Contains(byTitle.Candidates, c => c.Title == "Contos da Vila" && c.Id.StartsWith("lido:"));
+    }
+
     private static async Task<IdentifyResponse> Identify(HttpClient client, object body)
     {
         var response = await client.PostAsJsonAsync("/api/identify", body);

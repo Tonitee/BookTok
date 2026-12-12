@@ -64,3 +64,21 @@ public sealed record ConfirmRequest
     public int? PageCount { get; init; }
     public string? Language { get; init; }
 }
+
+/// <summary>Livro ou HQ cadastrado pelo usuário quando nenhuma fonte tem (como no Skoob).</summary>
+public sealed record SubmitBookRequest
+{
+    public CatalogKind Kind { get; init; } = CatalogKind.Book;
+    public string? Title { get; init; }
+    public IReadOnlyList<string> Authors { get; init; } = [];
+    public string? Isbn { get; init; }
+    public string? Publisher { get; init; }
+    public int? Year { get; init; }
+    public int? PageCount { get; init; }
+    public string? Language { get; init; }
+
+    /// <summary>HQs: número da edição (a série vai em <see cref="Title"/>).</summary>
+    public string? Number { get; init; }
+}
+
+public sealed record SubmitBookResponse(MatchedEdition Edition, bool AlreadyExisted);

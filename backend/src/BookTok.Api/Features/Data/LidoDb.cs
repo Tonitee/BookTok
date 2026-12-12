@@ -35,6 +35,7 @@ public sealed class LidoDb(DbContextOptions<LidoDb> options) : DbContext(options
             e.Property(w => w.Title).HasMaxLength(500);
             e.Property(w => w.MatchKey).HasMaxLength(300);
             e.HasIndex(w => new { w.Kind, w.MatchKey });
+            e.HasOne<User>().WithMany().HasForeignKey(w => w.CreatedByUserId).OnDelete(DeleteBehavior.SetNull);
         });
 
         b.Entity<Edition>(e =>
@@ -46,6 +47,7 @@ public sealed class LidoDb(DbContextOptions<LidoDb> options) : DbContext(options
             e.Property(x => x.Isbn13).HasMaxLength(13);
             e.Property(x => x.Title).HasMaxLength(500);
             e.Property(x => x.IssueNumber).HasMaxLength(20);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.SetNull);
         });
 
         b.Entity<ExternalId>(e =>
@@ -107,6 +109,9 @@ public sealed class Work
     public string? Publisher { get; set; }
     public string? CoverUrl { get; set; }
 
+    /// <summary>Quem cadastrou à mão (null = veio de uma fonte externa).</summary>
+    public Guid? CreatedByUserId { get; set; }
+
     /// <summary>Título + primeiro autor normalizados, para achar a obra sem chamar fonte externa.</summary>
     public string MatchKey { get; set; } = "";
 
@@ -128,6 +133,10 @@ public sealed class Edition
     public int? Year { get; set; }
     public int? PageCount { get; set; }
     public string? CoverUrl { get; set; }
+
+    /// <summary>Quem cadastrou à mão (null = veio de uma fonte externa).</summary>
+    public Guid? CreatedByUserId { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 

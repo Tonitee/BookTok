@@ -178,6 +178,42 @@ void main() {
       expect(library.items.single.identity!.status, IdentityStatus.notFound);
     });
 
+    test('cadastrar livro novo liga o arquivo ao cadastro', () async {
+      Map<String, Object?>? sent;
+      final client = MockClient((request) async {
+        expect(request.url.path, '/api/identify/submit');
+        sent = (jsonDecode(request.body) as Map).cast<String, Object?>();
+        return _json({
+          'edition': {..._hpMatch, 'editionId': 'ed-novo', 'workTitle': 'Contos da Vila'},
+          'alreadyExisted': false,
+        });
+      });
+      final settings = await AppSettings.load();
+      final library = LibraryController(LibraryRepository(Directory('${dir.path}/lib')))
+        ..identifyApi = IdentifyApi(BackendClient(settings, httpClient: client));
+      final src = writeCbz(dir, 'tm.cbz', comicInfoExtra: '<Publisher>Panini</Publisher><Year>2019</Year>');
+      await library.importPaths([(path: src.path, name: 'tm.cbz')]);
+      final item = library.items.single;
+
+      final form = SubmitBookForm.fromItem(item);
+      expect(form.title, 'Turma da Mônica');
+      expect(form.number, '1');
+      expect(form.publisher, 'Panini');
+      expect(form.year, '2019');
+
+      final existed = await library.submitBook(
+        item,
+        SubmitBookForm(title: form.title, authors: 'Mauricio de Sousa, Equipe MSP', number: form.number, year: '2019'),
+      );
+      expect(existed, isFalse);
+      expect(sent!['kind'], 'comic');
+      expect(sent!['authors'], ['Mauricio de Sousa', 'Equipe MSP']);
+      expect(sent!['year'], 2019);
+      expect(sent!.containsKey('isbn'), isFalse);
+      expect(library.items.single.editionId, 'ed-novo');
+      expect(library.items.single.identity!.matchedBy, 'user');
+    });
+
     test('servidor fora do ar não marca nada (tenta de novo depois)', () async {
       final client = MockClient((_) async => throw http.ClientException('sem rede'));
       final settings = await AppSettings.load();

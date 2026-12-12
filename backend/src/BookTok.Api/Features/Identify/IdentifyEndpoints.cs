@@ -30,6 +30,10 @@ public static class IdentifyEndpoints
             .WithSummary("Recebe pistas do arquivo (ISBN, título, autor, série/número) e devolve a edição do catálogo ou palpites.");
         group.MapPost("/confirm", Confirm)
             .WithSummary("Confirma um palpite (ou ISBN) e devolve a edição do catálogo do Lido.");
+        group.MapPost("/submit", Submit)
+            .RequireAuthorization()
+            .RequireRateLimiting(Accounts.AccountEndpoints.AuthRateLimit)
+            .WithSummary("Cadastra um livro ou HQ que nenhuma fonte tem (precisa de conta).");
         group.MapGet("/editions/{id:guid}", async (Guid id, IdentifyService service, CancellationToken ct) =>
             await service.GetEditionAsync(id, ct) is { } e ? Results.Ok(e) : Results.NotFound());
         return routes;
@@ -48,6 +52,18 @@ public static class IdentifyEndpoints
             return Results.Problem(ex.Message, statusCode: StatusCodes.Status502BadGateway);
         }
     }
+
+    internal static async Task<IResult> Submit(SubmitBookRequest request, System.Security.Claims.ClaimsPrincipal user, IdentifyService service, CancellationToken ct)
+    {
+        var title = request.Title?.Trim() ?? "";
+        if (title.Length < 1 || title.Length > 500) return Problem("Informe o título.");
+        if (request.Kind == CatalogKind.Book && !request.Authors.Any(a => !string.IsNullOrWhiteSpace(a))) return Problem("Informe o autor.");
+        if (!string.IsNullOrWhiteSpace(request.Isbn) && Isbn.ToIsbn13(request.Isbn) is null) return Problem("ISBN inválido. Confira os números.");
+        if (request.Year is < 0 or > 2100) return Problem("Ano inválido.");
+        return Results.Ok(await service.SubmitAsync(request, Accounts.AccountEndpoints.UserId(user), ct));
+    }
+
+    private static IResult Problem(string detail) => Results.Problem(detail, statusCode: StatusCodes.Status400BadRequest);
 
     internal static async Task<IResult> Confirm(ConfirmRequest request, IdentifyService service, CancellationToken ct)
     {

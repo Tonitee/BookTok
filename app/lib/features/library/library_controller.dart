@@ -191,6 +191,27 @@ class LibraryController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Cadastra o livro no catálogo (nenhuma fonte tinha) e liga o arquivo a ele.
+  /// Devolve true se o livro já existia no catálogo.
+  Future<bool> submitBook(LibraryItem item, SubmitBookForm form) async {
+    final api = identifyApi;
+    if (api == null) return false;
+    final result = await api.submit(item, form);
+    await repository.updateIdentity(
+      item.id,
+      BookIdentity(
+        status: IdentityStatus.matched,
+        match: result.match,
+        score: 100,
+        matchedBy: 'user',
+        checkedAt: DateTime.now(),
+      ),
+    );
+    _items = await repository.loadAll();
+    notifyListeners();
+    return result.alreadyExisted;
+  }
+
   /// "Não é nenhum destes": fica sem livro e não tenta sozinho de novo.
   Future<void> rejectIdentity(LibraryItem item) async {
     await repository.updateIdentity(
