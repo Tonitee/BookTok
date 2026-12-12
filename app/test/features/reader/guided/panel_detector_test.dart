@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:booktok/features/reader/comic/guided/guided_math.dart';
 import 'package:booktok/features/reader/comic/guided/guided_steps.dart';
 import 'package:booktok/features/reader/comic/guided/page_layout.dart';
+import 'package:booktok/features/reader/comic/guided/ocr_text_finder.dart';
 import 'package:booktok/features/reader/comic/guided/panel_detector.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -305,5 +306,56 @@ void main() {
     expect((topLeft.dx + bottomRight.dx) / 2, closeTo(200, 0.5));
     expect((topLeft.dy + bottomRight.dy) / 2, closeTo(400, 0.5));
     expect(matrixForRect(NRect.full, viewport, 0.5), Matrix4.identity());
+  });
+
+  group('com OCR (ML Kit no celular)', () {
+    /// Linha de texto de OCR: retângulo normalizado na página 600x900.
+    NRect line(int x1, int y1, int x2, int y2) => NRect(x1 / 600, y1 / 900, x2 / 600, y2 / 900);
+
+    test('o alvo é o balão em volta das linhas que o OCR achou', () {
+      final image = page(panels: [(20, 20, 580, 880)]);
+      textBalloon(image, 300, 300, 120, 50, ['E AGORA,', 'O QUE FAZEMOS?']);
+      // O OCR devolve as duas linhas num bloco.
+      final layout = detector.analyze(gridOf(image), ocrBlocks: [
+        [line(268, 284, 332, 298), line(244, 300, 356, 314)],
+      ]);
+      final targets = balloonsOf(layout);
+      expect(targets, hasLength(1));
+      // O balão inteiro (240 px de largura), não só o texto (110 px).
+      expect(targets.single.width * 600, greaterThan(200));
+      expect(targets.single.centerY, closeTo(300 / 900, 0.02));
+    });
+
+    test('um bloco do OCR que pega dois balões vizinhos vira dois alvos', () {
+      final image = page(panels: [(20, 20, 580, 880)]);
+      textBalloon(image, 180, 300, 110, 45, ['OLHA ALI']);
+      textBalloon(image, 420, 300, 110, 45, ['ONDE?']);
+      final layout = detector.analyze(gridOf(image), ocrBlocks: [
+        [line(148, 292, 212, 306), line(400, 292, 440, 306)],
+      ]);
+      final targets = balloonsOf(layout);
+      expect(targets, hasLength(2));
+      expect(targets[0].centerX, lessThan(targets[1].centerX));
+    });
+
+    test('sem texto lido pelo OCR, nada de alvo (o desenho não engana)', () {
+      final image = page(panels: [(20, 20, 580, 880)]);
+      face(image, 300, 400, 90, img.ColorRgb8(240, 200, 170));
+      expect(balloonsOf(detector.analyze(gridOf(image), ocrBlocks: const [])), isEmpty);
+    });
+
+    test('filtra o que o OCR leu: sem letras, caixa em pé, confiança baixa', () {
+      final blocks = OcrTextFinder.blocksFrom([
+        [
+          (text: 'OLÁ, TUDO BEM?', box: const Rect.fromLTRB(100, 100, 300, 130), confidence: 0.9),
+          (text: '...!', box: const Rect.fromLTRB(100, 140, 140, 160), confidence: 0.9),
+          (text: 'IL', box: const Rect.fromLTRB(400, 400, 420, 480), confidence: 0.9),
+          (text: 'WHUMP', box: const Rect.fromLTRB(400, 600, 500, 640), confidence: 0.2),
+        ],
+      ], 1000, 1000);
+      expect(blocks, hasLength(1));
+      expect(blocks.single, hasLength(1));
+      expect(blocks.single.single.left, closeTo(0.1, 1e-9));
+    });
   });
 }
