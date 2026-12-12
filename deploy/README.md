@@ -125,3 +125,25 @@ Enquanto não tiver um APK novo, dá para colar o endereço direto no campo
 `deploy/docker-compose.yml` sobe a API, um Postgres e o Cloudflare Tunnel, sem
 abrir portas. Copie `deploy/.env.example` para `deploy/.env`, preencha e rode
 `docker compose up -d --build` dentro de `deploy/`.
+
+## Contas e login com Google (opcional)
+
+As contas do app (e-mail e senha) usam o banco do Neon e funcionam assim que
+`ConnectionStrings__Postgres` estiver configurada. As tabelas são criadas
+sozinhas quando a API sobe. Os tokens de login são assinados com
+`Auth__JwtKey` (o Render gera); se ela não existir, a API usa uma derivada da
+`Api__Key`.
+
+O botão **Continuar com Google** só aparece no app quando o servidor tem um
+client ID do Google:
+
+1. No [Google Cloud Console](https://console.cloud.google.com/) crie um
+   projeto e, em **APIs e serviços > Tela de consentimento OAuth**, configure
+   o app como **Externo**.
+2. Em **Credenciais > Criar credenciais > ID do cliente OAuth**, crie:
+   - um do tipo **Aplicativo da Web** (é o que vai para o servidor);
+   - um do tipo **Android**, com o pacote `io.github.tonitee.lido` e o SHA-1
+     da chave que assina o APK (`keytool -list -v -keystore sua-chave.jks`).
+3. No Render, em `booktok-api` > **Environment**, preencha
+   `Auth__GoogleClientIds` com o client ID **da Web**
+   (`xxxx.apps.googleusercontent.com`). Não precisa gerar outro APK.

@@ -5,6 +5,8 @@ import 'package:archive/archive_io.dart';
 import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 
+import '../../identify/domain/book_identity.dart';
+import '../../identify/domain/isbn.dart';
 import '../domain/book_format.dart';
 
 /// Metadados lidos do próprio arquivo na importação.
@@ -14,6 +16,7 @@ class ExtractedMetadata {
     this.author,
     this.coverBytes,
     this.coverExtension,
+    this.hints = FileHints.empty,
   });
 
   final String? title;
@@ -22,6 +25,9 @@ class ExtractedMetadata {
 
   /// Extensão da capa, com ponto (ex.: `.jpg`).
   final String? coverExtension;
+
+  /// Pistas para achar o livro no catálogo (ISBN, série/número, editora, ano).
+  final FileHints hints;
 
   static const empty = ExtractedMetadata();
 }
@@ -88,6 +94,12 @@ class MetadataExtractor {
 
     final title = _firstText(opf, 'title');
     final author = _firstText(opf, 'creator');
+    final hints = FileHints(
+      isbns: _epubIsbns(archive, opf),
+      publisher: _firstText(opf, 'publisher'),
+      year: _year(_firstText(opf, 'date')),
+      language: _firstText(opf, 'language'),
+    );
 
     final coverHref = _epubCoverHref(opf);
     Uint8List? coverBytes;
@@ -108,7 +120,38 @@ class MetadataExtractor {
       author: author,
       coverBytes: coverBytes,
       coverExtension: coverExt,
+      hints: hints,
     );
+  }
+
+  /// ISBN do `dc:identifier` ou, se não tiver, da página de créditos (ficha
+  /// catalográfica), que nas edições brasileiras costuma trazer "ISBN 978-...".
+  static List<String> _epubIsbns(Archive archive, XmlDocument opf) {
+    final fromOpf = <String>{};
+    for (final e in opf.descendantElements.where((e) => e.name.local == 'identifier' || e.name.local == 'source')) {
+      final text = e.innerText.trim();
+      final scheme = (e.getAttribute('opf:scheme') ?? e.getAttribute('scheme') ?? '').toLowerCase();
+      final isbn = (scheme.contains('isbn') || text.toLowerCase().contains('isbn') || RegExp(r'^[\d\-\s]{10,17}[\dXx]$').hasMatch(text))
+          ? toIsbn13(text)
+          : null;
+      if (isbn != null) fromOpf.add(isbn);
+    }
+    if (fromOpf.isNotEmpty) return fromOpf.toList();
+
+    final pages = archive.files.where((f) => f.isFile && RegExp(r'\.x?html?$', caseSensitive: false).hasMatch(f.name)).toList()
+      ..sort((a, b) => naturalCompare(a.name, b.name));
+    final likely = RegExp(r'cop|cred|right|isbn|ficha|info|front|title|rosto|legal', caseSensitive: false);
+    final toScan = {...pages.where((f) => likely.hasMatch(p.posix.basename(f.name))), ...pages.take(6)}.take(14);
+    for (final page in toScan) {
+      final found = findIsbns(utf8.decode(page.content, allowMalformed: true));
+      if (found.isNotEmpty) return found;
+    }
+    return const [];
+  }
+
+  static int? _year(String? date) {
+    final m = RegExp(r'\d{4}').firstMatch(date ?? '');
+    return m == null ? null : int.parse(m.group(0)!);
   }
 
   String? _epubCoverHref(XmlDocument opf) {
@@ -145,6 +188,7 @@ class MetadataExtractor {
 
     String? title;
     String? author;
+    var hints = FileHints(pageCount: images.isEmpty ? null : images.length);
     final infoEntry = archive.files.where((f) => p.posix.basename(f.name).toLowerCase() == 'comicinfo.xml').firstOrNull;
     if (infoEntry != null) {
       final info = XmlDocument.parse(utf8.decode(infoEntry.content, allowMalformed: true));
@@ -157,6 +201,16 @@ class MetadataExtractor {
       ].join(' - ');
       if (title.isEmpty) title = null;
       author = _firstText(info, 'Writer');
+      final gtin = toIsbn13(_firstText(info, 'GTIN'));
+      hints = FileHints(
+        isbns: [?gtin],
+        series: series,
+        number: number,
+        publisher: _firstText(info, 'Publisher'),
+        year: int.tryParse(_firstText(info, 'Year') ?? ''),
+        language: _firstText(info, 'LanguageISO'),
+        pageCount: int.tryParse(_firstText(info, 'PageCount') ?? '') ?? hints.pageCount,
+      );
     }
 
     final cover = images.firstOrNull;
@@ -165,6 +219,7 @@ class MetadataExtractor {
       author: author,
       coverBytes: cover?.content,
       coverExtension: cover == null ? null : p.extension(cover.name).toLowerCase(),
+      hints: hints,
     );
   }
 

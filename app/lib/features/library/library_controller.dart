@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/backend_client.dart';
+import '../identify/data/identify_api.dart';
+import '../identify/domain/book_identity.dart';
 import 'data/library_repository.dart';
 import 'domain/book_format.dart';
 import 'domain/library_item.dart';
@@ -29,12 +31,24 @@ class ImportSummary {
 /// testes.
 typedef PdfCoverRenderer = Future<Uint8List?> Function(String path);
 
+/// Lê ISBN e número de páginas de um PDF. Injetado pelo mesmo motivo.
+typedef PdfHintsReader = Future<FileHints?> Function(String path);
+
 class LibraryController extends ChangeNotifier {
-  LibraryController(this.repository, {this.pdfCoverRenderer});
+  LibraryController(this.repository, {this.pdfCoverRenderer, this.pdfHintsReader});
 
   final LibraryRepository repository;
   final PdfCoverRenderer? pdfCoverRenderer;
+  final PdfHintsReader? pdfHintsReader;
   final _coverAttempts = <String>{};
+
+  /// Liga os arquivos aos livros do catálogo. Sem ele (testes), não identifica.
+  IdentifyApi? identifyApi;
+  bool _identifying = false;
+  final _identifyingIds = <String>{};
+
+  /// Itens sem resultado são tentados de novo depois desse tempo (catálogo cresce).
+  static const retryNotFoundAfter = Duration(days: 7);
 
   List<LibraryItem> _items = const [];
   bool _loading = true;
@@ -89,7 +103,102 @@ class LibraryController extends ChangeNotifier {
     _items = await repository.loadAll();
     _loading = false;
     notifyListeners();
-    unawaited(_generateMissingPdfCovers());
+    unawaited(_generateMissingPdfCovers().then((_) => identifyPending()));
+  }
+
+  bool isIdentifying(LibraryItem item) => _identifyingIds.contains(item.id);
+
+  /// Identifica, em segundo plano, os itens que ainda não foram ligados a um
+  /// livro do catálogo. Para no primeiro sinal de servidor fora do ar.
+  Future<void> identifyPending() async {
+    final api = identifyApi;
+    if (api == null || _identifying) return;
+    _identifying = true;
+    try {
+      final now = DateTime.now();
+      final pending = _items
+          .where((i) =>
+              i.identity == null ||
+              (i.identity!.status == IdentityStatus.notFound &&
+                  i.identity!.matchedBy != 'user' &&
+                  now.difference(i.identity!.checkedAt) > retryNotFoundAfter))
+          .toList()
+        ..sort((a, b) => (b.progress?.updatedAt ?? b.addedAt).compareTo(a.progress?.updatedAt ?? a.addedAt));
+      for (final item in pending) {
+        try {
+          await _identify(item, api);
+        } on BackendException catch (e) {
+          if (e.unreachable || e.statusCode == 401 || e.statusCode == 503) return;
+        } on StateError {
+          continue; // removido no meio do caminho
+        } catch (e) {
+          debugPrint('Falha ao identificar ${item.title}: $e');
+        }
+      }
+    } finally {
+      _identifying = false;
+    }
+  }
+
+  /// "Tentar de novo" no detalhe do livro.
+  Future<BookIdentity?> identifyAgain(LibraryItem item) async {
+    final api = identifyApi;
+    if (api == null) return null;
+    return _identify(item, api);
+  }
+
+  Future<BookIdentity> _identify(LibraryItem item, IdentifyApi api) async {
+    _identifyingIds.add(item.id);
+    notifyListeners();
+    try {
+      var current = item;
+      if (current.hints == null || (current.format == BookFormat.pdf && current.hints!.pageCount == null)) {
+        var hints = current.hints ?? await repository.extractHints(current);
+        final readPdf = pdfHintsReader;
+        if (current.format == BookFormat.pdf && readPdf != null) {
+          final pdf = await readPdf(fileFor(current).path);
+          if (pdf != null) hints = hints.copyWith(isbns: {...hints.isbns, ...pdf.isbns}.toList(), pageCount: pdf.pageCount);
+        }
+        current = await repository.updateHints(current.id, hints);
+      }
+      final identity = await api.identify(current);
+      await repository.updateIdentity(current.id, identity);
+      _items = await repository.loadAll();
+      return identity;
+    } finally {
+      _identifyingIds.remove(item.id);
+      notifyListeners();
+    }
+  }
+
+  /// O usuário escolheu o livro certo (palpite ou busca no catálogo).
+  Future<void> confirmIdentity(LibraryItem item, String candidateId) async {
+    final api = identifyApi;
+    if (api == null) return;
+    final match = await api.confirm(item, candidateId);
+    await repository.updateIdentity(
+      item.id,
+      BookIdentity(
+        status: IdentityStatus.matched,
+        match: match,
+        candidates: item.identity?.candidates ?? const [],
+        score: 100,
+        matchedBy: 'user',
+        checkedAt: DateTime.now(),
+      ),
+    );
+    _items = await repository.loadAll();
+    notifyListeners();
+  }
+
+  /// "Não é nenhum destes": fica sem livro e não tenta sozinho de novo.
+  Future<void> rejectIdentity(LibraryItem item) async {
+    await repository.updateIdentity(
+      item.id,
+      BookIdentity(status: IdentityStatus.notFound, matchedBy: 'user', checkedAt: DateTime.now()),
+    );
+    _items = await repository.loadAll();
+    notifyListeners();
   }
 
   /// PDFs não têm capa embutida: renderiza a primeira página.
@@ -211,7 +320,7 @@ class LibraryController extends ChangeNotifier {
       _importing = false;
       notifyListeners();
     }
-    unawaited(_generateMissingPdfCovers());
+    unawaited(_generateMissingPdfCovers().then((_) => identifyPending()));
     return ImportSummary(added: added, duplicates: duplicates, failed: failed);
   }
 

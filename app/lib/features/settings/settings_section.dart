@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../../core/app_settings.dart';
 import '../../core/backend_client.dart';
+import '../account/account_controller.dart';
+import '../account/ui/account_screen.dart';
 import 'app_icon_picker.dart';
 
 /// Configurações do app (servidor e leitura), mostradas no fim do perfil.
@@ -66,6 +68,7 @@ class _SettingsSectionState extends State<SettingsSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        const _AccountTile(),
         const AppIconPicker(),
         SwitchListTile(
           secondary: const Icon(Icons.swap_horiz),
@@ -124,6 +127,28 @@ class _SettingsSectionState extends State<SettingsSection> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Conta: entrar/criar ou ver a conta e a sincronização.
+class _AccountTile extends StatelessWidget {
+  const _AccountTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final account = context.watch<AccountController?>();
+    if (account == null) return const SizedBox.shrink();
+    final user = account.user;
+    return ListTile(
+      key: const Key('settings-account'),
+      leading: Icon(account.signedIn ? Icons.account_circle : Icons.account_circle_outlined),
+      title: Text(account.signedIn ? user!.name : 'Entrar ou criar conta'),
+      subtitle: Text(account.signedIn
+          ? '${user!.email ?? 'Conta Google'} · progresso sincronizado'
+          : 'Guarde na nuvem quanto leu e os livros que terminou'),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AccountScreen())),
     );
   }
 }

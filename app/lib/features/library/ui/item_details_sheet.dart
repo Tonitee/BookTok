@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/backend_client.dart';
 import '../../../core/ui/glass.dart';
+import '../../identify/ui/identity_row.dart';
 import '../../profile/domain/reading_stats.dart';
 import '../../profile/profile_controller.dart';
 import '../domain/book_format.dart';
@@ -148,7 +149,9 @@ class _ItemDetails extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 16),
+                IdentityRow(itemId: item.id),
+                const SizedBox(height: 14),
                 FilledButton(
                   style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52), shape: const StadiumBorder()),
                   onPressed: () {

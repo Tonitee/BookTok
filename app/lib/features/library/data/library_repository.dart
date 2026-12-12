@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../../identify/domain/book_identity.dart';
 import '../domain/book_format.dart';
 import '../domain/library_item.dart';
 import '../domain/reading_progress.dart';
@@ -124,6 +125,7 @@ class LibraryRepository {
       coverFileName: coverFileName,
       sizeBytes: size,
       addedAt: DateTime.now(),
+      hints: meta.hints,
     );
 
     items.add(item);
@@ -136,6 +138,21 @@ class LibraryRepository {
 
   Future<LibraryItem> updateProgress(String id, ReadingProgress progress) =>
       _update(id, (item) => item.copyWith(progress: progress));
+
+  Future<LibraryItem> updateHints(String id, FileHints hints) =>
+      _update(id, (item) => item.copyWith(hints: hints));
+
+  Future<LibraryItem> updateIdentity(String id, BookIdentity identity) =>
+      _update(id, (item) => item.copyWith(identity: identity));
+
+  /// Lê de novo as pistas do arquivo (itens importados antes da identificação existir).
+  Future<FileHints> extractHints(LibraryItem item) async {
+    final metadataExtractor = extractor;
+    final path = fileFor(item).path;
+    final format = item.format;
+    final meta = await Isolate.run(() => metadataExtractor.extract(path, format));
+    return meta.hints;
+  }
 
   /// Grava uma capa gerada depois da importação (ex.: primeira página do PDF).
   Future<LibraryItem> setCover(String id, List<int> bytes, String extension) async {
