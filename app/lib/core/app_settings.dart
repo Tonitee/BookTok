@@ -11,13 +11,17 @@ enum ReaderTheme { light, sepia, dark }
 class AppSettings extends ChangeNotifier {
   AppSettings._(this._prefs);
 
-  static Future<AppSettings> load() async =>
-      AppSettings._(await SharedPreferences.getInstance());
+  static Future<AppSettings> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    // Versões antigas guardavam uma chave de acesso digitada à mão; o servidor não usa mais.
+    if (prefs.containsKey(_kLegacyBackendApiKey)) await prefs.remove(_kLegacyBackendApiKey);
+    return AppSettings._(prefs);
+  }
 
   final SharedPreferences _prefs;
 
   static const _kBackendUrl = 'backendUrl';
-  static const _kBackendApiKey = 'backendApiKey';
+  static const _kLegacyBackendApiKey = 'backendApiKey';
   static const _kFontScale = 'reader.fontScale';
   static const _kReaderTheme = 'reader.theme';
   static const _kComicRtl = 'comic.rightToLeft';
@@ -44,7 +48,13 @@ class AppSettings extends ChangeNotifier {
           ? 'http://10.0.2.2:5080'
           : 'http://localhost:5080';
 
-  String get backendUrl => _prefs.getString(_kBackendUrl) ?? defaultBackendUrl;
+  /// No APK de release o endereço é sempre o do build (não há tela para trocar).
+  /// Em debug dá para apontar para outro servidor em Configurações > Servidor.
+  String get backendUrl =>
+      (canEditBackendUrl ? _prefs.getString(_kBackendUrl) : null) ?? defaultBackendUrl;
+
+  /// Só builds de desenvolvimento mostram e usam o endereço digitado à mão.
+  static const canEditBackendUrl = !kReleaseMode;
 
   Future<void> setBackendUrl(String value) async {
     final cleaned = value.trim().replaceAll(RegExp(r'/+$'), '');
@@ -52,19 +62,6 @@ class AppSettings extends ChangeNotifier {
       await _prefs.remove(_kBackendUrl);
     } else {
       await _prefs.setString(_kBackendUrl, cleaned);
-    }
-    notifyListeners();
-  }
-
-  /// Chave de acesso do servidor (cabeçalho X-Api-Key). Vazia em desenvolvimento.
-  String get backendApiKey => _prefs.getString(_kBackendApiKey) ?? '';
-
-  Future<void> setBackendApiKey(String value) async {
-    final cleaned = value.trim();
-    if (cleaned.isEmpty) {
-      await _prefs.remove(_kBackendApiKey);
-    } else {
-      await _prefs.setString(_kBackendApiKey, cleaned);
     }
     notifyListeners();
   }

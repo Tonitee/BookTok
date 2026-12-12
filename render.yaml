@@ -26,10 +26,8 @@ services:
       # 512 MB de RAM no plano grátis: o GC do .NET devolve memória mais cedo.
       - key: DOTNET_GCConserveMemory
         value: "7"
-      # Chave que o app manda no cabeçalho X-Api-Key (gerada pelo Render).
-      - key: Api__Key
-        generateValue: true
-      # Segredo que assina os tokens de login. Se faltar, a API deriva um da Api__Key.
+      # Segredo que assina os tokens de login. Se faltar, a API deriva um da antiga
+      # Api__Key (que não é mais exigida pelo app; não apague sem ter esta).
       - key: Auth__JwtKey
         generateValue: true
       # Client IDs do OAuth do Google (separados por vírgula). Vazio = botão do Google desligado.

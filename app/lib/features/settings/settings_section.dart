@@ -7,40 +7,60 @@ import '../account/account_controller.dart';
 import '../account/ui/account_screen.dart';
 import 'app_icon_picker.dart';
 
-/// Configurações do app (servidor e leitura), mostradas no fim do perfil.
-class SettingsSection extends StatefulWidget {
+/// Configurações do app (conta e leitura), mostradas no fim do perfil.
+class SettingsSection extends StatelessWidget {
   const SettingsSection({super.key});
 
   @override
-  State<SettingsSection> createState() => _SettingsSectionState();
+  Widget build(BuildContext context) {
+    final settings = context.watch<AppSettings>();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _AccountTile(),
+        const AppIconPicker(),
+        SwitchListTile(
+          secondary: const Icon(Icons.swap_horiz),
+          title: const Text('Quadrinhos da direita para a esquerda'),
+          subtitle: const Text('Para mangás'),
+          value: settings.comicRightToLeft,
+          onChanged: settings.setComicRightToLeft,
+        ),
+        // O APK de release sempre usa o servidor definido no build.
+        if (AppSettings.canEditBackendUrl) const _DevServerSettings(),
+      ],
+    );
+  }
 }
 
-class _SettingsSectionState extends State<SettingsSection> {
+/// Endereço do backend, só em builds de desenvolvimento (ex.: API rodando no PC).
+class _DevServerSettings extends StatefulWidget {
+  const _DevServerSettings();
+
+  @override
+  State<_DevServerSettings> createState() => _DevServerSettingsState();
+}
+
+class _DevServerSettingsState extends State<_DevServerSettings> {
   late final TextEditingController _url;
-  late final TextEditingController _apiKey;
-  bool _showKey = false;
   String? _testResult;
   bool _testing = false;
 
   @override
   void initState() {
     super.initState();
-    final settings = context.read<AppSettings>();
-    _url = TextEditingController(text: settings.backendUrl);
-    _apiKey = TextEditingController(text: settings.backendApiKey);
+    _url = TextEditingController(text: context.read<AppSettings>().backendUrl);
   }
 
   @override
   void dispose() {
     _url.dispose();
-    _apiKey.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
     final settings = context.read<AppSettings>();
     await settings.setBackendUrl(_url.text);
-    await settings.setBackendApiKey(_apiKey.text);
     _url.text = settings.backendUrl;
   }
 
@@ -63,54 +83,25 @@ class _SettingsSectionState extends State<SettingsSection> {
 
   @override
   Widget build(BuildContext context) {
-    final settings = context.watch<AppSettings>();
     final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _AccountTile(),
-        const AppIconPicker(),
-        SwitchListTile(
-          secondary: const Icon(Icons.swap_horiz),
-          title: const Text('Quadrinhos da direita para a esquerda'),
-          subtitle: const Text('Para mangás'),
-          value: settings.comicRightToLeft,
-          onChanged: settings.setComicRightToLeft,
-        ),
         const ListTile(
           leading: Icon(Icons.dns_outlined),
-          title: Text('Servidor'),
-          subtitle: Text('Usado para o catálogo, a conversão de PDF para EPUB e para abrir arquivos CBR.'),
+          title: Text('Servidor (desenvolvimento)'),
+          subtitle: Text('Só aparece em builds de debug. O APK de release usa sempre o servidor oficial.'),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
           child: TextField(
+            key: const Key('settings-backend-url'),
             controller: _url,
             keyboardType: TextInputType.url,
             decoration: InputDecoration(
               labelText: 'Endereço do backend',
               helperText: 'Padrão: ${AppSettings.defaultBackendUrl}',
               border: const OutlineInputBorder(),
-            ),
-            onSubmitted: (_) => _save(),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          child: TextField(
-            controller: _apiKey,
-            obscureText: !_showKey,
-            autocorrect: false,
-            enableSuggestions: false,
-            decoration: InputDecoration(
-              labelText: 'Chave de acesso',
-              helperText: 'Só para o servidor na internet. Deixe vazio no computador de casa.',
-              border: const OutlineInputBorder(),
-              suffixIcon: IconButton(
-                tooltip: _showKey ? 'Esconder' : 'Mostrar',
-                icon: Icon(_showKey ? Icons.visibility_off : Icons.visibility),
-                onPressed: () => setState(() => _showKey = !_showKey),
-              ),
             ),
             onSubmitted: (_) => _save(),
           ),

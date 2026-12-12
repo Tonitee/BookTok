@@ -54,29 +54,30 @@ void main() {
     expect(await client.convertFile('/api/conversions/pdf-to-epub', file), [9, 9]);
   });
 
-  test('envia a chave de acesso quando configurada', () async {
-    await settings.setBackendApiKey('  segredo ');
-    final keys = <String?>[];
+  test('não manda chave de acesso; manda o token da conta quando há login', () async {
+    final headers = <Map<String, String>>[];
     final client = BackendClient(settings, httpClient: MockClient((request) async {
-      keys.add(request.headers['X-Api-Key']);
-      if (request.url.path == '/health') return http.Response('Healthy', 200);
-      if (request.method == 'POST') return http.Response.bytes([1], 200);
+      headers.add(request.headers);
       return http.Response('{"name":"BookTok API"}', 200);
-    }));
+    }))
+      ..accessToken = () => 'tok';
 
     await client.getJson('/api/status');
-    await client.convertFile('/api/conversions/pdf-to-epub', file);
-    expect(keys.where((k) => k != null), everyElement('segredo'));
-    expect(keys.length, 3);
+    expect(headers.single.containsKey('X-Api-Key'), isFalse);
+    expect(headers.single['Authorization'], 'Bearer tok');
   });
 
-  test('chave errada vira mensagem clara', () async {
-    final client = BackendClient(settings, httpClient: MockClient((request) async => http.Response(
-        '{"title":"Chave de acesso inválida","detail":"Configure a chave de acesso do servidor nas Configurações do app."}',
-        401)));
+  test('chave antiga salva no aparelho é apagada', () async {
+    SharedPreferences.setMockInitialValues({'backendApiKey': 'velha'});
+    await AppSettings.load();
+    expect((await SharedPreferences.getInstance()).containsKey('backendApiKey'), isFalse);
+  });
+
+  test('limite de pedidos vira mensagem clara', () async {
+    final client = BackendClient(settings, httpClient: MockClient((request) async => http.Response('', 429)));
     await expectLater(
       client.getJson('/api/status'),
-      throwsA(isA<BackendException>().having((e) => e.message, 'message', contains('chave de acesso'))),
+      throwsA(isA<BackendException>().having((e) => e.message, 'message', contains('Espere um minuto'))),
     );
   });
 

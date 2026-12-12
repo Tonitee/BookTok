@@ -41,12 +41,10 @@ class BackendClient {
   Uri uri(String path, [Map<String, String>? query]) =>
       Uri.parse('${settings.backendUrl}$path').replace(queryParameters: query);
 
-  /// Cabeçalhos comuns: a chave de acesso, quando o servidor exige uma.
+  /// Cabeçalhos comuns: o token da conta, quando há login.
   Map<String, String> get _authHeaders {
-    final key = settings.backendApiKey;
     final token = accessToken?.call();
     return {
-      if (key.isNotEmpty) 'X-Api-Key': key,
       if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
     };
   }
@@ -136,7 +134,7 @@ class BackendClient {
     }
     if (isRemote) {
       return 'O servidor grátis dorme quando fica sem uso e pode levar um minuto para acordar. '
-          'Tente de novo daqui a pouco e confira o endereço e a chave em Configurações.';
+          'Tente de novo daqui a pouco.';
     }
     return 'Confira se o backend está rodando e aceitando conexões da rede '
         '(dotnet run --launch-profile lan) e se o endereço em Configurações está certo.';
@@ -169,7 +167,10 @@ class BackendClient {
         onSessionExpired?.call();
         throw BackendException(message ?? 'Entre de novo na sua conta.', statusCode: 401, sessionExpired: true);
       }
-      throw BackendException(message ?? 'O servidor pediu uma chave de acesso. Confira em Configurações.', statusCode: 401);
+      throw BackendException(message ?? 'Entre na sua conta para continuar.', statusCode: 401);
+    }
+    if (response.statusCode == 429) {
+      throw const BackendException('Muitos pedidos seguidos. Espere um minuto e tente de novo.', statusCode: 429);
     }
     if (response.statusCode >= 400) {
       throw BackendException(_problemMessage(response) ?? 'O servidor respondeu com erro ${response.statusCode}.',

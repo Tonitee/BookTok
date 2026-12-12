@@ -14,7 +14,8 @@ public static class ConversionEndpoints
 
     public static IEndpointRouteBuilder MapConversionEndpoints(this IEndpointRouteBuilder routes)
     {
-        var group = routes.MapGroup("/conversions").DisableAntiforgery();
+        var group = routes.MapGroup("/conversions").DisableAntiforgery()
+            .RequireRateLimiting(Security.RateLimits.Conversions);
 
         group.MapPost("/cbr-to-cbz", ConvertComicToCbz)
             .WithName("ConvertComicToCbz")

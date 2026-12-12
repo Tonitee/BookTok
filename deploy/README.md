@@ -60,31 +60,22 @@ quando os recursos sociais chegarem.
    Com o banco configurado, `https://SEU-ENDERECO/health/db` também mostra
    `Healthy`.
 
-## 3. Pegar a chave de acesso
+## 3. Proteção da API
 
-A API só responde ao app com a chave certa (cabeçalho `X-Api-Key`). O Render
-gerou uma no passo 2.
-
-No serviço `booktok-api` > **Environment** > `Api__Key` > clique no olho para
-ver e copie. **Não publique essa chave em lugar nenhum.**
+Não há chave de acesso: qualquer chave dentro do APK poderia ser extraída. As
+rotas de conta (estante, feed, perfil) exigem o login do usuário, e o resto tem
+limite de pedidos por IP (300 por minuto na API, 6 conversões por minuto). Para
+mudar, crie no Render `RateLimits__ApiPerMinute` ou
+`RateLimits__ConversionsPerMinute`.
 
 ## 4. Apontar o app para o servidor
 
-1. No GitHub: repositório > **Settings** > **Secrets and variables** >
-   **Actions** > aba **Variables** > **New repository variable**:
-   - Nome: `BACKEND_URL`
-   - Valor: o endereço do passo 2 (ex.: `https://booktok-api.onrender.com`)
-2. O próximo APK gerado depois de um merge na `main` já vem apontando para o
-   servidor.
-3. No celular: **Configurações** > cole a **Chave de acesso** do passo 3 >
-   **Salvar e testar**. Se o servidor estiver dormindo, o teste demora até um
-   minuto na primeira vez.
-
-A chave não vai dentro do APK de propósito: os APKs gerados no Actions de um
-repositório público podem ser baixados por qualquer pessoa logada no GitHub.
-
-Enquanto não tiver um APK novo, dá para colar o endereço direto no campo
-**Endereço do backend**, em Configurações.
+Nada a fazer: o APK já vem apontando para `https://booktok-api.onrender.com`.
+Para usar outro endereço, no GitHub: repositório > **Settings** > **Secrets
+and variables** > **Actions** > aba **Variables** > **New repository
+variable** com nome `BACKEND_URL` e o endereço novo. O próximo APK gerado
+depois de um merge na `main` já usa ele. O app não tem tela para trocar o
+servidor (só builds de debug, para testar com a API rodando no PC).
 
 ## 5. (Opcional) Usar o seu domínio da Cloudflare
 
@@ -104,7 +95,7 @@ Enquanto não tiver um APK novo, dá para colar o endereço direto no campo
 - **Publicar mudanças:** é só fazer merge na `main`. O Render espera o CI passar
   e publica (veja em **Events** no serviço).
 - **Logs:** serviço > **Logs**.
-- **Trocar chave ou variáveis:** serviço > **Environment** > editar > **Save**
+- **Trocar variáveis:** serviço > **Environment** > editar > **Save**
   (o Render reinicia a API).
 - **Backup do banco:** no Neon, os planos grátis guardam um histórico curto
   para restaurar. Quando houver dados importantes, rode no seu PC:
@@ -114,8 +105,8 @@ Enquanto não tiver um APK novo, dá para colar o endereço direto no campo
 
 - **App diz que o servidor não respondeu:** ele estava dormindo. Tente de novo
   em um minuto.
-- **"Chave de acesso inválida":** a chave em Configurações não bate com
-  `Api__Key` no Render.
+- **"Muitos pedidos seguidos":** o limite por IP foi atingido. Espere um
+  minuto ou aumente os limites (passo 3).
 - **Build falhou no Render:** veja **Events** > o deploy com erro > **Logs**.
 - **Upload grande falha:** o Render não documenta um limite de tamanho, mas a
   CPU do plano grátis é pequena. Se um quadrinho muito grande falhar, me avise.
@@ -132,7 +123,8 @@ As contas do app (e-mail e senha) usam o banco do Neon e funcionam assim que
 `ConnectionStrings__Postgres` estiver configurada. As tabelas são criadas
 sozinhas quando a API sobe. Os tokens de login são assinados com
 `Auth__JwtKey` (o Render gera); se ela não existir, a API usa uma derivada da
-`Api__Key`.
+antiga `Api__Key` (não apague essa variável no Render sem ter a `Auth__JwtKey`,
+senão todo mundo precisa entrar de novo).
 
 O botão **Continuar com Google** só aparece no app quando o servidor tem um
 client ID do Google:
