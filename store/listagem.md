@@ -6,7 +6,7 @@ Comece pelo português do Brasil (idioma padrão) e adicione o inglês em
 
 ## Português (Brasil) — pt-BR
 
-**Nome do app** (30): `Pagenook: livros e HQs`
+**Nome do app** (30): `Lido: Books & Comics` (o nome da marca; se preferir algo mais buscável em português: `Lido: livros e HQs`)
 
 **Descrição curta** (80):
 ```
@@ -15,7 +15,7 @@ Leitor de PDF, EPUB e quadrinhos CBZ/CBR com metas, estatísticas e catálogo.
 
 **Descrição completa** (4000):
 ```
-Pagenook é um leitor de livros e quadrinhos bonito, leve e sem anúncios. Importe seus próprios arquivos e leia do seu jeito.
+Lido é um leitor de livros e quadrinhos bonito, leve e sem anúncios. Importe seus próprios arquivos e leia do seu jeito.
 
 📚 LEITOR COMPLETO
 • PDF, EPUB, CBZ e CBR no mesmo app
@@ -49,7 +49,7 @@ Pagenook é um leitor de livros e quadrinhos bonito, leve e sem anúncios. Impor
 • Sem conta, sem anúncios e sem rastreamento
 • Sua biblioteca e suas estatísticas ficam só no seu celular
 
-O Pagenook não vende nem distribui livros: você lê os arquivos que já tem, como livros de domínio público ou comprados sem DRM.
+O Lido não vende nem distribui livros: você lê os arquivos que já tem, como livros de domínio público ou comprados sem DRM.
 ```
 
 **Categoria:** Livros e referências
@@ -59,7 +59,7 @@ O Pagenook não vende nem distribui livros: você lê os arquivos que já tem, c
 
 ## English (United States) — en-US
 
-**App name** (30): `Pagenook: Books & Comics`
+**App name** (30): `Lido: Books & Comics`
 
 **Short description** (80):
 ```
@@ -68,7 +68,7 @@ PDF, EPUB and CBZ/CBR comic reader with reading goals, stats and a catalog.
 
 **Full description** (4000):
 ```
-Pagenook is a beautiful, lightweight, ad-free reader for books and comics. Import your own files and read your way.
+Lido is a beautiful, lightweight, ad-free reader for books and comics. Import your own files and read your way.
 
 📚 COMPLETE READER
 • PDF, EPUB, CBZ and CBR in one app
@@ -102,7 +102,7 @@ Pagenook is a beautiful, lightweight, ad-free reader for books and comics. Impor
 • No account, no ads, no tracking
 • Your library and stats stay on your phone
 
-Pagenook does not sell or distribute books: you read files you already own, such as public-domain books or DRM-free purchases.
+Lido does not sell or distribute books: you read files you already own, such as public-domain books or DRM-free purchases.
 ```
 
 ## Imagens

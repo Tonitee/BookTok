@@ -67,7 +67,7 @@ jobs:
           if [ -n "$BACKEND_URL" ]; then defines+=(--dart-define=BACKEND_URL="$BACKEND_URL"); fi
           flutter build appbundle --release --build-number="$code" "${defines[@]}"
           version=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d+ -f1)
-          name="pagenook-${version}-${code}-${GITHUB_SHA::7}.aab"
+          name="lido-${version}-${code}-${GITHUB_SHA::7}.aab"
           cp build/app/outputs/bundle/release/app-release.aab "$name"
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "### AAB pronto: versão $version (versionCode $code)" >> "$GITHUB_STEP_SUMMARY"

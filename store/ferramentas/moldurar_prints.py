@@ -10,8 +10,8 @@ import sys
 from PIL import Image, ImageDraw, ImageFont
 
 W, H = 1080, 1920
-BG = (42, 33, 64)
-TEXT = (230, 210, 168)
+BG = (109, 76, 159)  # ameixa #6D4C9F
+TEXT = (244, 243, 246)  # papel #F4F3F6
 FONTS = os.path.join(os.path.dirname(__file__), '..', '..', 'app', 'assets', 'fonts')
 
 

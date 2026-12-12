@@ -1,4 +1,4 @@
-# Como publicar o Pagenook na Google Play
+# Como publicar o Lido na Google Play
 
 Regras conferidas em 12/12/2026. Contas **pessoais** novas (como a sua, sem CNPJ) precisam
 fazer um **teste fechado com pelo menos 12 testadores durante 14 dias seguidos** antes de
@@ -8,8 +8,8 @@ O que já está pronto no repositório:
 
 | O quê | Onde |
 |---|---|
-| Nome e ID do app (`io.github.tonitee.pagenook`) | `app/android/gradle.properties`, `res/values/strings.xml`, `lib/app/app_info.dart` |
-| Ícone novo (adaptativo + temático do Android 13) | `app/android/app/src/main/res/mipmap-*` |
+| ID do app na Play (`io.github.tonitee.lido`) | `app/android/gradle.properties` |
+| Nome Lido e ícones no celular | PR #29 (marca Lido) |
 | targetSdk 36 (exigido para apps novos) | `app/android/app/build.gradle.kts` |
 | Assinatura com chave de upload | `build.gradle.kts` lê `android/key.properties` |
 | Workflow que gera o `.aab` assinado (só no main) | `.github/workflows/play-aab.yml` |
@@ -89,7 +89,7 @@ New repository secret):
 ## 5. Gerar o `.aab`
 
 Depois do merge no main: aba **Actions > "AAB Play Store" > Run workflow** (branch main).
-No fim, baixe o artefato `pagenook-1.0.0-NNN-xxxxxxx.aab` (vem dentro de um .zip).
+No fim, baixe o artefato `lido-1.0.0-NNN-xxxxxxx.aab` (vem dentro de um .zip).
 
 Cada execução usa um número de versão (versionCode) maior que o anterior, então é só rodar
 de novo para cada atualização. Para mudar a versão que aparece na loja (1.0.0 → 1.1.0),
@@ -102,7 +102,7 @@ assinado com outra chave; desinstale o APK antes de entrar no teste.
 
 ## 6. Criar o app na Play Console
 
-1. **Criar app**: nome `Pagenook: livros e HQs`, idioma padrão **Português (Brasil)**,
+1. **Criar app**: nome `Lido: Books & Comics`, idioma padrão **Português (Brasil)**,
    **App**, **Gratuito**, aceite as declarações.
 2. No **Painel**, siga a lista "Configurar seu app":
    - Conteúdo do app: copie as respostas de `store/conteudo-do-app.md`.

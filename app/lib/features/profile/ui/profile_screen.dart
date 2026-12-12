@@ -12,7 +12,6 @@ import '../profile_controller.dart';
 import 'period_format.dart';
 import 'profile_card.dart';
 import 'reading_heatmap.dart';
-import '../../../app/app_info.dart';
 
 enum StatsPeriod { day, month, year }
 
@@ -565,7 +564,7 @@ class _RemindersSection extends StatelessWidget {
             final ok = await profile.setRemindersEnabled(v);
             if (!ok) {
               messenger.showSnackBar(
-                const SnackBar(content: Text('Permita as notificações do $appName nas configurações do aparelho.')),
+                const SnackBar(content: Text('Permita as notificações do BookTok nas configurações do aparelho.')),
               );
             }
           },
