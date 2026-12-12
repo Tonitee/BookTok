@@ -564,7 +564,7 @@ class _RemindersSection extends StatelessWidget {
             final ok = await profile.setRemindersEnabled(v);
             if (!ok) {
               messenger.showSnackBar(
-                const SnackBar(content: Text('Permita as notificações do BookTok nas configurações do aparelho.')),
+                const SnackBar(content: Text('Permita as notificações do Lido nas configurações do aparelho.')),
               );
             }
           },

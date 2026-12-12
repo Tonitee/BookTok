@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/app_settings.dart';
 import '../../core/backend_client.dart';
+import 'app_icon_picker.dart';
 
 /// Configurações do app (servidor e leitura), mostradas no fim do perfil.
 class SettingsSection extends StatefulWidget {
@@ -59,6 +60,7 @@ class _SettingsSectionState extends State<SettingsSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        const AppIconPicker(),
         SwitchListTile(
           secondary: const Icon(Icons.swap_horiz),
           title: const Text('Quadrinhos da direita para a esquerda'),
