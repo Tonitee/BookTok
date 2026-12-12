@@ -1,239 +1,127 @@
-# Colocar a API do BookTok na internet (Google Cloud grátis + Cloudflare)
+# Colocar a API do BookTok na internet (Render + Neon, grátis)
 
-Este guia leva a API do seu computador para a VM gratuita do Google Cloud
-(e2-micro), com o Postgres na mesma máquina e a Cloudflare na frente (HTTPS e
-domínio próprio). Nenhuma porta web fica aberta na VM: o **Cloudflare Tunnel**
-sai da VM até a Cloudflare e as requisições voltam por ele.
+A API roda no plano grátis do **Render** (a partir do `Dockerfile` do
+repositório) e o banco Postgres fica no plano grátis do **Neon**. Nenhum dos
+dois pede cartão. Cada push na `main` que mexe no backend é publicado sozinho
+depois que o CI passa.
 
 ```
-celular ──HTTPS──> Cloudflare (api.seudominio.com) ──túnel──> VM Google (e2-micro, EUA)
-                                                             ├─ cloudflared
-                                                             ├─ api  (ASP.NET Core, :8080 interno)
-                                                             └─ db   (Postgres 17, volume pgdata)
+celular ──HTTPS──> Render (booktok-api.onrender.com) ──> API ASP.NET Core (Docker)
+                                                       └──> Neon (Postgres, quando o app usar banco)
 ```
 
-Depois de pronto, cada push na `main` que mexe em `backend/` ou `deploy/` gera a
-imagem no GitHub Actions e atualiza a VM sozinha.
+O acervo fica no celular. O servidor só faz as buscas do catálogo e as
+conversões (PDF para EPUB e CBR para CBZ).
 
-> Troque `seudominio.com` pelo seu domínio em todos os passos.
+## O que é grátis e o que muda no uso (conferido em dez/2026)
 
-## O que o Google dá de graça (conferido em dez/2026)
-
-- **1 VM e2-micro** (2 vCPU compartilhadas, 1 GB de RAM) ligada o mês todo,
-  **só** nas regiões `us-east1` (Carolina do Sul, a mais perto do Brasil),
-  `us-central1` ou `us-west1`.
-- **30 GB de disco "Standard"** (o console sugere "Balanced", que é pago).
-- **1 GB/mês de tráfego de saída**. O acervo fica no celular; o servidor só
-  devolve buscas do catálogo (texto) e conversões que você pedir, então sobra.
-- **O que pode ser cobrado:** o IP público da VM (IPv4) custa cerca de
-  **US$ 3,65/mês** pela tabela do Google, e o plano grátis não diz que ele está
-  incluído. Nos primeiros 90 dias isso sai dos US$ 300 de crédito de boas-vindas.
-  Depois, confira em **Faturamento > Relatórios** quanto está vindo.
-
-Fonte: [Free Google Cloud features](https://docs.cloud.google.com/free).
-
-A API e o Postgres juntos usam ~120 MB de RAM parados; o resto fica para as
-conversões, com uma folga de swap (passo 5).
+- **Render Free:** 512 MB de RAM e 0,1 CPU, 750 horas por mês (dá para o mês
+  inteiro com um serviço só) e HTTPS incluído.
+  **A API dorme depois de 15 minutos sem uso**, e o primeiro pedido depois disso
+  leva **cerca de 1 minuto**. O app já espera até 90 s e avisa que o servidor
+  está acordando. Conversões de arquivos grandes ficam mais lentas por causa da
+  CPU pequena. [Fonte](https://render.com/docs/free)
+- **Neon Free:** 1 GB por projeto e 100 horas de computação por mês. O banco
+  dorme depois de 5 minutos e acorda sozinho em menos de um segundo. Não expira.
+  [Fonte](https://neon.com/pricing)
+- O Postgres do próprio Render **não** serve: no plano grátis ele é apagado
+  depois de 30 dias. Por isso o banco fica no Neon.
 
 ---
 
-## 1. Criar a conta no Google Cloud
+## 1. Criar o banco no Neon (opcional por enquanto)
 
-1. Acesse <https://console.cloud.google.com/freetrial> com sua conta Google.
-2. Tipo de conta: **Pessoa física / Individual**, com seu CPF, endereço e cartão.
-3. Crie um projeto chamado `booktok` (o console pede na primeira vez; se não
-   pedir, use o seletor de projetos no topo > **Novo projeto**).
+O app ainda não grava nada no banco. Dá para pular este passo agora e voltar
+quando os recursos sociais chegarem.
 
-## 2. Ativar a conta completa e criar um alerta de gasto
+1. Acesse <https://neon.com> > **Sign up** (dá para entrar com o GitHub).
+2. Crie um projeto chamado `booktok`, com Postgres **17** e região
+   **AWS US East 1 (N. Virginia)**, que fica ao lado da API no Render.
+3. No painel do projeto, clique em **Connect** e copie a **connection string**
+   (começa com `postgresql://`). Guarde, ela vai no passo 2.
 
-Ao fim dos 90 dias do teste grátis, se a conta não for ativada, **a VM é
-desligada e apagada depois de 30 dias**. Ativar não gasta nada além do que
-passar dos limites grátis (e o crédito de US$ 300 continua valendo).
+## 2. Criar a API no Render
 
-1. No topo do console, clique em **Ativar** (ou ☰ > **Faturamento** > **Visão
-   geral** > **Fazer upgrade**).
-2. ☰ > **Faturamento** > **Orçamentos e alertas** > **Criar orçamento**: valor
-   **US$ 5**, alertas em 50%, 90% e 100%. Assim você fica sabendo se algo
-   começar a cobrar.
+1. Acesse <https://render.com> > **Get Started** e entre **com o GitHub**.
+   Autorize o Render a ver o repositório `booktok`.
+2. No painel: **New** > **Blueprint** > escolha o repositório `booktok`. O
+   Render lê o arquivo `render.yaml` e já mostra o serviço `booktok-api`
+   (Docker, plano Free, região Virginia).
+3. Ele pede os valores que só você tem (pode deixar vazio o que não tiver):
+   - `ConnectionStrings__Postgres`: a connection string do Neon (passo 1).
+   - `Catalog__ComicVine__ApiKey`: sua chave da Comic Vine
+     (crie em <https://comicvine.gamespot.com/api/>).
+   - `Catalog__GoogleBooks__ApiKey`: opcional.
+4. Clique em **Apply** / **Deploy Blueprint**. O primeiro build leva uns
+   5 minutos.
+5. Quando ficar **Live**, o endereço aparece no topo do serviço, algo como
+   `https://booktok-api.onrender.com` (o Render pode acrescentar letras no fim
+   do nome). Abra `https://SEU-ENDERECO/health`: deve mostrar `Healthy`.
+   Com o banco configurado, `https://SEU-ENDERECO/health/db` também mostra
+   `Healthy`.
 
-## 3. Criar uma chave SSH no seu computador
+## 3. Pegar a chave de acesso
 
-No terminal (PowerShell no Windows, Terminal no Mac/Linux):
+A API só responde ao app com a chave certa (cabeçalho `X-Api-Key`). O Render
+gerou uma no passo 2.
 
-```bash
-ssh-keygen -t ed25519 -C booktok -f ~/.ssh/booktok_vm
-```
+No serviço `booktok-api` > **Environment** > `Api__Key` > clique no olho para
+ver e copie. **Não publique essa chave em lugar nenhum.**
 
-Isso cria `~/.ssh/booktok_vm` (privada, **nunca compartilhe**) e
-`~/.ssh/booktok_vm.pub` (pública). Mostre a pública e copie a linha inteira:
+## 4. Apontar o app para o servidor
 
-```bash
-cat ~/.ssh/booktok_vm.pub
-```
-
-## 4. Criar a VM (pelo Cloud Shell, para não errar nenhuma opção)
-
-No console, clique no ícone **>_** (Ativar o Cloud Shell) no canto de cima.
-No terminal que abre, rode (troque `COLE_AQUI` pela linha do passo 3, entre as
-aspas simples):
-
-```bash
-gcloud services enable compute.googleapis.com
-
-gcloud compute instances create booktok \
-  --zone=us-east1-b \
-  --machine-type=e2-micro \
-  --image-family=ubuntu-2404-lts-amd64 --image-project=ubuntu-os-cloud \
-  --boot-disk-size=30GB --boot-disk-type=pd-standard \
-  --network-tier=STANDARD \
-  --metadata=ssh-keys='booktok:COLE_AQUI'
-```
-
-O que cada opção garante: região e máquina grátis (`us-east1`, `e2-micro`),
-disco Standard de 30 GB (grátis) e rede Standard (tráfego mais barato que a
-Premium). O usuário de SSH fica `booktok`.
-
-No fim aparece a tabela com `EXTERNAL_IP`: é o **IP da VM**. Guarde.
-
-> Não precisa abrir porta: a rede padrão já libera o SSH (22) e o túnel da
-> Cloudflare não precisa de porta de entrada.
-
-## 5. Entrar na VM, criar swap e instalar o Docker
-
-```bash
-ssh -i ~/.ssh/booktok_vm booktok@IP_DA_VM
-```
-
-Já dentro da VM:
-
-```bash
-# 2 GB de swap: folga para conversões grandes com 1 GB de RAM.
-sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile
-sudo mkswap /swapfile && sudo swapon /swapfile
-echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
-
-sudo apt-get update && sudo apt-get -y upgrade
-curl -fsSL https://get.docker.com | sudo sh
-sudo usermod -aG docker booktok
-mkdir -p ~/booktok
-exit
-```
-
-Entre de novo (`ssh ...`) para o grupo `docker` valer, e teste com `docker ps`.
-
-## 6. Cloudflare Tunnel
-
-Pré-requisito: o domínio já está na sua conta da Cloudflare.
-
-1. No painel da Cloudflare: **Networking** > **Tunnels** > **Create a tunnel**
-   (tipo *Cloudflared*), nome `booktok`.
-2. Na tela de instalação escolha **Docker**. O comando mostrado termina em
-   `--token eyJ...`. Copie **só o token** (o texto longo depois de `--token`).
-   Não precisa rodar o comando: o `docker-compose.yml` já sobe o cloudflared.
-3. Abra o túnel > aba **Routes** > **Add route** > **Published application**:
-   - Subdomain: `api`
-   - Domain: `seudominio.com`
-   - Service URL: `http://api:8080`
-4. Salve. A Cloudflare cria o DNS `api.seudominio.com` sozinha e cuida do HTTPS.
-
-## 7. Arquivo de segredos na VM
-
-Do seu computador, mande o modelo para a VM:
-
-```bash
-scp -i ~/.ssh/booktok_vm deploy/.env.example booktok@IP_DA_VM:booktok/.env
-```
-
-Na VM, gere duas senhas e edite o arquivo:
-
-```bash
-openssl rand -hex 24   # use para API_KEY
-openssl rand -hex 24   # use para POSTGRES_PASSWORD
-nano ~/booktok/.env
-chmod 600 ~/booktok/.env
-```
-
-Preencha `API_KEY`, `POSTGRES_PASSWORD`, `CLOUDFLARE_TUNNEL_TOKEN` (passo 6) e,
-se tiver, `COMICVINE_API_KEY` (crie em <https://comicvine.gamespot.com/api/>).
-**Guarde a `API_KEY`**: ela vai no app.
-
-## 8. Ligar o deploy automático no GitHub
-
-Crie uma chave só para o GitHub entrar na VM (no seu computador):
-
-```bash
-ssh-keygen -t ed25519 -C "github-deploy" -f ~/.ssh/booktok_deploy -N ""
-ssh-copy-id -i ~/.ssh/booktok_deploy.pub -o "IdentityFile ~/.ssh/booktok_vm" booktok@IP_DA_VM
-```
-
-(No Windows sem `ssh-copy-id`: copie o conteúdo de `booktok_deploy.pub` e cole
-numa linha nova de `~/.ssh/authorized_keys` dentro da VM.)
-
-No GitHub: repositório > **Settings** > **Secrets and variables** > **Actions**.
-
-Aba **Secrets** > **New repository secret**:
-
-| Nome | Valor |
-|---|---|
-| `VM_HOST` | IP da VM |
-| `VM_USER` | `booktok` |
-| `VM_SSH_KEY` | conteúdo inteiro de `~/.ssh/booktok_deploy` (a privada, com as linhas BEGIN/END) |
-
-Aba **Variables** > **New repository variable**:
-
-| Nome | Valor |
-|---|---|
-| `DEPLOY_ENABLED` | `true` |
-| `BACKEND_URL` | `https://api.seudominio.com` |
-
-Depois: aba **Actions** > **Deploy da API** > **Run workflow**. Em uns 5
-minutos a imagem é gerada, enviada para a VM e iniciada. O passo "Conferir
-saúde" fica verde quando a API e o Postgres estão no ar.
-
-Teste no navegador: <https://api.seudominio.com/health> deve mostrar `Healthy`.
-
-## 9. O app no celular
-
-1. Aba **Actions** > **APK Android** > **Run workflow**. Como a variável
-   `BACKEND_URL` existe, o APK já vem apontando para `https://api.seudominio.com`.
-2. Instale o APK, abra **Configurações**, cole a **Chave de acesso** (a
-   `API_KEY` do passo 7) e toque em **Salvar e testar**.
+1. No GitHub: repositório > **Settings** > **Secrets and variables** >
+   **Actions** > aba **Variables** > **New repository variable**:
+   - Nome: `BACKEND_URL`
+   - Valor: o endereço do passo 2 (ex.: `https://booktok-api.onrender.com`)
+2. O próximo APK gerado depois de um merge na `main` já vem apontando para o
+   servidor.
+3. No celular: **Configurações** > cole a **Chave de acesso** do passo 3 >
+   **Salvar e testar**. Se o servidor estiver dormindo, o teste demora até um
+   minuto na primeira vez.
 
 A chave não vai dentro do APK de propósito: os APKs gerados no Actions de um
 repositório público podem ser baixados por qualquer pessoa logada no GitHub.
+
+Enquanto não tiver um APK novo, dá para colar o endereço direto no campo
+**Endereço do backend**, em Configurações.
+
+## 5. (Opcional) Usar o seu domínio da Cloudflare
+
+1. No Render: serviço > **Settings** > **Custom Domains** > **Add** >
+   `api.seudominio.com`.
+2. Na Cloudflare: **DNS** > **Add record**: tipo `CNAME`, nome `api`, destino
+   o endereço `*.onrender.com` do serviço, **Proxy status: DNS only** (nuvem
+   cinza). Com a nuvem laranja, a Cloudflare grátis limita uploads a 100 MB, o
+   que atrapalha quadrinhos grandes.
+3. Volte ao Render e clique em **Verify**. O certificado HTTPS sai sozinho.
+4. Troque `BACKEND_URL` (passo 4) para `https://api.seudominio.com`.
 
 ---
 
 ## Dia a dia
 
-Na VM, dentro de `~/booktok`:
-
-```bash
-docker compose ps                 # o que está rodando
-docker compose logs -f api        # logs da API
-docker compose restart api        # reiniciar
-docker compose exec db psql -U booktok   # entrar no Postgres
-```
-
-**Backup do banco** (quando ele tiver dados):
-
-```bash
-docker compose exec -T db pg_dump -U booktok booktok | gzip > backup-$(date +%F).sql.gz
-```
-
-**Voltar para uma versão anterior**: cada deploy usa a imagem marcada com o
-commit. Em `~/booktok/.env`, troque `BOOKTOK_IMAGE=...:<commit>` pelo commit
-anterior e rode `docker compose up -d`.
+- **Publicar mudanças:** é só fazer merge na `main`. O Render espera o CI passar
+  e publica (veja em **Events** no serviço).
+- **Logs:** serviço > **Logs**.
+- **Trocar chave ou variáveis:** serviço > **Environment** > editar > **Save**
+  (o Render reinicia a API).
+- **Backup do banco:** no Neon, os planos grátis guardam um histórico curto
+  para restaurar. Quando houver dados importantes, rode no seu PC:
+  `pg_dump "CONNECTION_STRING_DO_NEON" | gzip > backup.sql.gz`.
 
 ## Problemas comuns
 
-- **Cobrança inesperada**: em ☰ > **Faturamento** > **Relatórios**, agrupe por
-  SKU. Disco "Balanced", região fora dos EUA ou uma segunda VM saem do grátis.
-- **Deploy falha em "Chave SSH"/"Enviar"**: o IP da VM muda se ela for
-  desligada e ligada de novo (o túnel continua funcionando). Confira `VM_HOST` e se a chave
-  `booktok_deploy.pub` está em `~/.ssh/authorized_keys` na VM.
-- **"Falta ~/booktok/.env na VM"**: faça o passo 7.
-- **`/health` dá erro 502/1033 na Cloudflare**: o túnel não achou a API. Veja
-  `docker compose logs tunnel` e se o Service URL está `http://api:8080`.
-- **App diz "Chave de acesso inválida"**: a chave em Configurações não bate com a
-  `API_KEY` do `.env` (depois de trocar o `.env`, rode `docker compose up -d`).
+- **App diz que o servidor não respondeu:** ele estava dormindo. Tente de novo
+  em um minuto.
+- **"Chave de acesso inválida":** a chave em Configurações não bate com
+  `Api__Key` no Render.
+- **Build falhou no Render:** veja **Events** > o deploy com erro > **Logs**.
+- **Upload grande falha:** o Render não documenta um limite de tamanho, mas a
+  CPU do plano grátis é pequena. Se um quadrinho muito grande falhar, me avise.
+
+## Alternativa: rodar no seu PC ou numa VPS
+
+`deploy/docker-compose.yml` sobe a API, um Postgres e o Cloudflare Tunnel, sem
+abrir portas. Copie `deploy/.env.example` para `deploy/.env`, preencha e rode
+`docker compose up -d --build` dentro de `deploy/`.

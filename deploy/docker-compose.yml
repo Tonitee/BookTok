@@ -1,21 +1,19 @@
-# BookTok em produção (VM e2-micro grátis do Google Cloud, 1 GB de RAM).
+# Alternativa ao Render: rodar a API com Postgres no seu PC ou numa VPS.
 # Nenhuma porta fica aberta para a internet: o Cloudflare Tunnel (cloudflared)
 # faz uma conexão de saída até a Cloudflare e entrega as requisições para a API
 # pela rede interna do Docker.
 #
-# Uso, na VM, dentro da pasta ~/booktok:
+# Uso, dentro desta pasta:
 #   cp .env.example .env   # e preencha os valores
-#   docker compose up -d
+#   docker compose up -d --build
 name: booktok
 
 services:
   api:
-    image: ${BOOKTOK_IMAGE:-ghcr.io/tonitee/booktok-api:latest}
+    build: ../backend
     restart: unless-stopped
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      # A VM tem só 1 GB: o GC do .NET devolve memória ao sistema mais cedo.
-      DOTNET_GCConserveMemory: "7"
       Api__Key: ${API_KEY:?defina API_KEY no .env}
       Catalog__ComicVine__ApiKey: ${COMICVINE_API_KEY:-}
       Catalog__GoogleBooks__ApiKey: ${GOOGLE_BOOKS_API_KEY:-}

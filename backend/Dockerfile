@@ -1,6 +1,6 @@
 # Imagem da API BookTok. Compila no processador da máquina que faz o build
-# (BUILDPLATFORM) e gera a imagem para o alvo (TARGETARCH): linux/amd64 (VM do
-# Google Cloud) ou linux/arm64, sem emulação na etapa de compilação.
+# (BUILDPLATFORM) e gera a imagem para o alvo (TARGETARCH): linux/amd64 (Render)
+# ou linux/arm64, sem emulação na etapa de compilação.
 FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG TARGETARCH
 WORKDIR /src

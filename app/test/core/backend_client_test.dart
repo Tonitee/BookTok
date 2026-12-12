@@ -79,4 +79,12 @@ void main() {
       throwsA(isA<BackendException>().having((e) => e.message, 'message', contains('chave de acesso'))),
     );
   });
+
+  test('servidor na internet espera ele acordar e dá dica própria', () async {
+    await settings.setBackendUrl('https://booktok-api.onrender.com');
+    final client = BackendClient(settings, httpClient: MockClient((request) async => http.Response('', 200)));
+    expect(client.isRemote, isTrue);
+    expect(BackendClient.remoteTimeout, greaterThanOrEqualTo(const Duration(seconds: 60)));
+    expect(client.unreachableHint(), contains('acordar'));
+  });
 }

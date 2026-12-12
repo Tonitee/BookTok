@@ -61,9 +61,10 @@ class BackendClient {
   }
 
   /// Confere rapidamente se o servidor responde (GET /health).
-  Future<void> ensureReachable({Duration timeout = const Duration(seconds: 6)}) async {
+  Future<void> ensureReachable({Duration? timeout}) async {
     try {
-      await _send(() => _http.get(uri('/health')), timeout: timeout);
+      await _send(() => _http.get(uri('/health')),
+          timeout: timeout ?? (isRemote ? remoteTimeout : const Duration(seconds: 6)));
     } on BackendException catch (e) {
       if (e.unreachable) throw BackendException('${e.message}\n${unreachableHint()}', unreachable: true);
       rethrow;
@@ -80,12 +81,22 @@ class BackendClient {
     if ((Platform.isAndroid || Platform.isIOS) && (host == 'localhost' || host == '127.0.0.1')) {
       return 'No celular, "localhost" é o próprio celular. Use o IP do computador na rede.';
     }
+    if (isRemote) {
+      return 'O servidor grátis dorme quando fica sem uso e pode levar um minuto para acordar. '
+          'Tente de novo daqui a pouco e confira o endereço e a chave em Configurações.';
+    }
     return 'Confira se o backend está rodando e aceitando conexões da rede '
         '(dotnet run --launch-profile lan) e se o endereço em Configurações está certo.';
   }
 
-  Future<http.Response> _send(Future<http.Response> Function() call,
-      {Duration timeout = const Duration(seconds: 20)}) async {
+  /// Servidor na internet (https), como o Render grátis, que dorme sem uso e
+  /// leva cerca de um minuto para acordar no primeiro pedido.
+  bool get isRemote => Uri.tryParse(settings.backendUrl)?.scheme == 'https';
+
+  static const remoteTimeout = Duration(seconds: 90);
+
+  Future<http.Response> _send(Future<http.Response> Function() call, {Duration? timeout}) async {
+    timeout ??= isRemote ? remoteTimeout : const Duration(seconds: 20);
     final http.Response response;
     try {
       response = await call().timeout(timeout);

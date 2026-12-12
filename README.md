@@ -8,7 +8,7 @@ conversor de PDF para EPUB e catálogo de livros e quadrinhos via APIs gratuitas
 ```
 app/      # app Flutter (Android, iOS, Windows, macOS, Linux)
 backend/  # API ASP.NET Core (.NET 10)
-deploy/   # produção: docker-compose (API + Postgres + Cloudflare Tunnel) e guia
+deploy/   # guia de produção (Render + Neon) e docker-compose para PC/VPS
 ```
 
 ## Roteiro
@@ -60,8 +60,8 @@ dotnet user-secrets --project src/BookTok.Api set "Catalog:ComicVine:ApiKey" "SU
 
 ## Servidor na internet
 
-A API roda na VM grátis do Google Cloud (e2-micro), com Postgres e Cloudflare Tunnel,
-e é atualizada pelo GitHub Actions a cada push na `main`. Passo a passo em
+A API roda no plano grátis do Render (Docker, `render.yaml`) com o Postgres no Neon,
+e é publicada sozinha a cada push na `main` depois do CI. Passo a passo em
 [deploy/README.md](deploy/README.md). Quando o servidor tem `Api__Key` configurada,
 as rotas `/api` exigem o cabeçalho `X-Api-Key` (o app manda a chave salva em Configurações).
 

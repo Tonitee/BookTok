@@ -1,0 +1,38 @@
+# Blueprint do Render: a API do BookTok no plano grátis.
+# No Render: New > Blueprint > escolha este repositório. Guia em deploy/README.md.
+services:
+  - type: web
+    name: booktok-api
+    runtime: docker
+    plan: free
+    # Virginia é a região do Render mais perto do Brasil. Crie o banco no Neon
+    # em AWS US East 1 (N. Virginia), para ficar ao lado da API.
+    region: virginia
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /health
+    # Publica sozinho a cada push na main, depois que o CI passa.
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - backend/src/**
+        - backend/Dockerfile
+        - render.yaml
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      # 512 MB de RAM no plano grátis: o GC do .NET devolve memória mais cedo.
+      - key: DOTNET_GCConserveMemory
+        value: "7"
+      # Chave que o app manda no cabeçalho X-Api-Key (gerada pelo Render).
+      - key: Api__Key
+        generateValue: true
+      # URL do Neon (postgresql://...). Pode ficar vazia até o app usar banco.
+      - key: ConnectionStrings__Postgres
+        sync: false
+      - key: Catalog__ComicVine__ApiKey
+        sync: false
+      - key: Catalog__GoogleBooks__ApiKey
+        sync: false
