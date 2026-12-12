@@ -1,11 +1,11 @@
-/// Faixas da tela do leitor: as bordas viram a página (toque ou arrasto) e o
-/// centro é uma "zona segura", onde tocar só mostra/esconde os controles e
-/// arrastar não vira a página.
+/// Faixas da tela do leitor para toques: só uma faixa fina bem no canto de
+/// cada lado vira a página; tocar em qualquer outro lugar mostra/esconde os
+/// controles. (Arrastar vira a página em qualquer lugar da tela.)
 enum ReaderZone { previous, center, next }
 
 abstract final class ReaderZones {
-  /// Largura de cada borda, em fração da largura da tela.
-  static const edge = 0.3;
+  /// Largura de cada canto que vira a página, em fração da largura da tela.
+  static const edge = 0.12;
 
   /// Em que faixa está o ponto [x] de uma tela com [width] de largura
   /// (da esquerda para a direita; mangá inverte quem é anterior/próxima).

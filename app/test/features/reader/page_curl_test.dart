@@ -63,10 +63,11 @@ void main() {
     late int page;
     late List<bool> turns;
 
-    Widget host({bool rtl = false}) => MaterialApp(
+    Widget host({bool rtl = false, bool vertical = false}) => MaterialApp(
       home: StatefulBuilder(
         builder: (context, setState) => PageCurl(
           rightToLeft: rtl,
+          verticalSwipe: vertical,
           canTurn: (forward) => forward ? page < 5 : page > 0,
           onTurn: (forward) {
             turns.add(forward);
@@ -125,13 +126,31 @@ void main() {
       expect(page, 3);
     });
 
-    testWidgets('zona segura: arrastar a partir do centro não vira a página', (tester) async {
+    testWidgets('arrastar a partir do centro também vira a página', (tester) async {
       await tester.pumpWidget(host());
       await tester.flingFrom(const Offset(400, 300), const Offset(-300, 0), 1500);
       await tester.pumpAndSettle();
-      expect(page, 2);
-      expect(turns, isEmpty);
+      expect(page, 3);
       await tester.flingFrom(const Offset(400, 300), const Offset(300, 0), 1500);
+      await tester.pumpAndSettle();
+      expect(page, 2);
+    });
+
+    testWidgets('swipe vertical vira só quando ligado: para cima avança, para baixo volta', (tester) async {
+      await tester.pumpWidget(host());
+      await tester.flingFrom(const Offset(400, 400), const Offset(0, -250), 1500);
+      await tester.pumpAndSettle();
+      expect(page, 2);
+
+      await tester.pumpWidget(host(vertical: true));
+      await tester.flingFrom(const Offset(400, 400), const Offset(0, -250), 1500);
+      await tester.pumpAndSettle();
+      expect(page, 3);
+      await tester.flingFrom(const Offset(400, 200), const Offset(0, 250), 1500);
+      await tester.pumpAndSettle();
+      expect(page, 2);
+      // Um toque leve não vira.
+      await tester.dragFrom(const Offset(400, 300), const Offset(0, -20));
       await tester.pumpAndSettle();
       expect(page, 2);
     });

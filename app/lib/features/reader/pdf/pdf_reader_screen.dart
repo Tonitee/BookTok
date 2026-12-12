@@ -325,6 +325,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
       builder: (context, constraints) => PageCurl(
         key: _curl,
         enabled: !_zoomed && _selection == null,
+        verticalSwipe: true,
         canTurn: _canTurn,
         onTurn: (forward) => _goTo(_page + (forward ? 1 : -1)),
         child: GestureDetector(

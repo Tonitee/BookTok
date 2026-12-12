@@ -7,7 +7,6 @@ import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'page_bend.dart';
-import 'reader_zones.dart';
 
 /// Virada de página com a folha inteira se curvando em 3D e seguindo o dedo,
 /// como no Play Livros (desenho em page_bend.dart).
@@ -26,7 +25,7 @@ class PageCurl extends StatefulWidget {
     this.enabled = true,
     this.rightToLeft = false,
     this.paperColor = Colors.white,
-    this.centerSafeZone = true,
+    this.verticalSwipe = false,
   });
 
   /// A página atual (o leitor de verdade).
@@ -48,9 +47,9 @@ class PageCurl extends StatefulWidget {
   /// Cor do verso da folha.
   final Color paperColor;
 
-  /// Arrastos que começam no centro da tela (a zona segura, ver
-  /// [ReaderZones]) não viram a página; só os que começam nas bordas.
-  final bool centerSafeZone;
+  /// Swipe vertical também vira a página (para cima avança, para baixo volta).
+  /// O leitor de quadrinhos deixa desligado: lá o vertical é a leitura guiada.
+  final bool verticalSwipe;
 
   @override
   State<PageCurl> createState() => PageCurlState();
@@ -144,10 +143,6 @@ class PageCurlState extends State<PageCurl> with SingleTickerProviderStateMixin 
       _dragStart = null;
       return;
     }
-    if (widget.centerSafeZone && ReaderZones.isCenter(d.localPosition.dx, _size.width)) {
-      _dragStart = null;
-      return;
-    }
     _dragStart = d.localPosition;
     _dragLast = d.localPosition;
     _dragEnded = false;
@@ -221,6 +216,23 @@ class PageCurlState extends State<PageCurl> with SingleTickerProviderStateMixin 
     final turned = Offset(_farX, _virtual.dy);
     final flat = _grab;
     _settle(_forward == complete ? turned : flat, complete: complete);
+  }
+
+  // ---------- Swipe vertical ----------
+
+  double _verticalDy = 0;
+
+  void _onVerticalStart(DragStartDetails d) => _verticalDy = 0;
+
+  void _onVerticalUpdate(DragUpdateDetails d) => _verticalDy += d.delta.dy;
+
+  void _onVerticalEnd(DragEndDetails d) {
+    final v = d.primaryVelocity ?? 0;
+    final dy = _verticalDy;
+    _verticalDy = 0;
+    final forward = dy != 0 ? dy < 0 : v < 0;
+    final flung = v.abs() > 450 && (v < 0) == forward;
+    if (dy.abs() > 48 || flung) turn(forward);
   }
 
   // ---------- Começo, animação e fim ----------
@@ -369,6 +381,9 @@ class PageCurlState extends State<PageCurl> with SingleTickerProviderStateMixin 
           onHorizontalDragUpdate: drag ? _onDragUpdate : null,
           onHorizontalDragEnd: drag ? _onDragEnd : null,
           onHorizontalDragCancel: drag ? () => _onDragEnd(DragEndDetails(primaryVelocity: 0)) : null,
+          onVerticalDragStart: drag && widget.verticalSwipe ? _onVerticalStart : null,
+          onVerticalDragUpdate: drag && widget.verticalSwipe ? _onVerticalUpdate : null,
+          onVerticalDragEnd: drag && widget.verticalSwipe ? _onVerticalEnd : null,
           child: Stack(
             fit: StackFit.expand,
             children: [
