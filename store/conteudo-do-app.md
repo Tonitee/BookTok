@@ -4,7 +4,7 @@ Respostas conferidas com o código em 12/12/2026. Se o app mudar (contas, anúnc
 sincronização dos posts), revise esta página e a política de privacidade.
 
 ## Política de privacidade
-`https://tonitee.github.io/booktok/privacidade.html`
+`https://tonitee.github.io/BookTok/privacidade.html`
 (antes, troque `SEU_EMAIL_DE_CONTATO` em `docs/privacidade.html` e ative o GitHub Pages,
 veja o guia).
 

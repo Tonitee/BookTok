@@ -55,7 +55,7 @@ O Lido não vende nem distribui livros: você lê os arquivos que já tem, como 
 **Categoria:** Livros e referências
 **Tags sugeridas:** Leitor de e-books, Quadrinhos, Leitura
 **E-mail de contato:** o seu e-mail de desenvolvedor (aparece na loja)
-**Política de privacidade:** `https://tonitee.github.io/booktok/privacidade.html`
+**Política de privacidade:** `https://tonitee.github.io/BookTok/privacidade.html`
 
 ## English (United States) — en-US
 

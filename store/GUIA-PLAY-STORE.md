@@ -84,7 +84,7 @@ New repository secret):
    contato (pode ser um e-mail só para o app).
 2. No GitHub: Settings > Pages > Source: **Deploy from a branch**, branch **main**, pasta
    **/docs** > Save.
-3. Em 1 ou 2 minutos a página abre em `https://tonitee.github.io/booktok/privacidade.html`.
+3. Em 1 ou 2 minutos a página abre em `https://tonitee.github.io/BookTok/privacidade.html`.
 
 ## 5. Gerar o `.aab`
 
