@@ -29,8 +29,14 @@ class BackendClient {
   Uri uri(String path, [Map<String, String>? query]) =>
       Uri.parse('${settings.backendUrl}$path').replace(queryParameters: query);
 
+  /// Cabeçalhos comuns: a chave de acesso, quando o servidor exige uma.
+  Map<String, String> get _authHeaders {
+    final key = settings.backendApiKey;
+    return key.isEmpty ? const {} : {'X-Api-Key': key};
+  }
+
   Future<Map<String, Object?>> getJson(String path, [Map<String, String>? query]) async {
-    final response = await _send(() => _http.get(uri(path, query), headers: {'Accept': 'application/json'}));
+    final response = await _send(() => _http.get(uri(path, query), headers: {'Accept': 'application/json', ..._authHeaders}));
     return (jsonDecode(utf8.decode(response.bodyBytes)) as Map).cast<String, Object?>();
   }
 
@@ -46,6 +52,7 @@ class BackendClient {
     // verdade) só falha quando o envio estoura o tempo, minutos depois.
     await ensureReachable();
     final request = http.MultipartRequest('POST', uri(path))
+      ..headers.addAll(_authHeaders)
       ..fields.addAll(fields)
       ..files.add(await http.MultipartFile.fromPath(field, file.path, filename: fileName ?? p.basename(file.path)));
     final response = await _send(() async => http.Response.fromStream(await _http.send(request)),
@@ -54,9 +61,10 @@ class BackendClient {
   }
 
   /// Confere rapidamente se o servidor responde (GET /health).
-  Future<void> ensureReachable({Duration timeout = const Duration(seconds: 6)}) async {
+  Future<void> ensureReachable({Duration? timeout}) async {
     try {
-      await _send(() => _http.get(uri('/health')), timeout: timeout);
+      await _send(() => _http.get(uri('/health')),
+          timeout: timeout ?? (isRemote ? remoteTimeout : const Duration(seconds: 6)));
     } on BackendException catch (e) {
       if (e.unreachable) throw BackendException('${e.message}\n${unreachableHint()}', unreachable: true);
       rethrow;
@@ -73,12 +81,22 @@ class BackendClient {
     if ((Platform.isAndroid || Platform.isIOS) && (host == 'localhost' || host == '127.0.0.1')) {
       return 'No celular, "localhost" é o próprio celular. Use o IP do computador na rede.';
     }
+    if (isRemote) {
+      return 'O servidor grátis dorme quando fica sem uso e pode levar um minuto para acordar. '
+          'Tente de novo daqui a pouco e confira o endereço e a chave em Configurações.';
+    }
     return 'Confira se o backend está rodando e aceitando conexões da rede '
         '(dotnet run --launch-profile lan) e se o endereço em Configurações está certo.';
   }
 
-  Future<http.Response> _send(Future<http.Response> Function() call,
-      {Duration timeout = const Duration(seconds: 20)}) async {
+  /// Servidor na internet (https), como o Render grátis, que dorme sem uso e
+  /// leva cerca de um minuto para acordar no primeiro pedido.
+  bool get isRemote => Uri.tryParse(settings.backendUrl)?.scheme == 'https';
+
+  static const remoteTimeout = Duration(seconds: 90);
+
+  Future<http.Response> _send(Future<http.Response> Function() call, {Duration? timeout}) async {
+    timeout ??= isRemote ? remoteTimeout : const Duration(seconds: 20);
     final http.Response response;
     try {
       response = await call().timeout(timeout);
@@ -90,6 +108,9 @@ class BackendClient {
       throw BackendException('O servidor em ${settings.backendUrl} não respondeu a tempo.', unreachable: true);
     } on Exception catch (e) {
       throw BackendException('Erro de comunicação com o servidor: $e');
+    }
+    if (response.statusCode == 401) {
+      throw BackendException(_problemMessage(response) ?? 'O servidor pediu uma chave de acesso. Confira em Configurações.');
     }
     if (response.statusCode >= 400) {
       throw BackendException(_problemMessage(response) ?? 'O servidor respondeu com erro ${response.statusCode}.');

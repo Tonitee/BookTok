@@ -11,3 +11,6 @@ TestResults/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Segredos do deploy
+deploy/.env

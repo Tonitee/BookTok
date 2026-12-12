@@ -53,4 +53,38 @@ void main() {
     }));
     expect(await client.convertFile('/api/conversions/pdf-to-epub', file), [9, 9]);
   });
+
+  test('envia a chave de acesso quando configurada', () async {
+    await settings.setBackendApiKey('  segredo ');
+    final keys = <String?>[];
+    final client = BackendClient(settings, httpClient: MockClient((request) async {
+      keys.add(request.headers['X-Api-Key']);
+      if (request.url.path == '/health') return http.Response('Healthy', 200);
+      if (request.method == 'POST') return http.Response.bytes([1], 200);
+      return http.Response('{"name":"BookTok API"}', 200);
+    }));
+
+    await client.getJson('/api/status');
+    await client.convertFile('/api/conversions/pdf-to-epub', file);
+    expect(keys.where((k) => k != null), everyElement('segredo'));
+    expect(keys.length, 3);
+  });
+
+  test('chave errada vira mensagem clara', () async {
+    final client = BackendClient(settings, httpClient: MockClient((request) async => http.Response(
+        '{"title":"Chave de acesso inválida","detail":"Configure a chave de acesso do servidor nas Configurações do app."}',
+        401)));
+    await expectLater(
+      client.getJson('/api/status'),
+      throwsA(isA<BackendException>().having((e) => e.message, 'message', contains('chave de acesso'))),
+    );
+  });
+
+  test('servidor na internet espera ele acordar e dá dica própria', () async {
+    await settings.setBackendUrl('https://booktok-api.onrender.com');
+    final client = BackendClient(settings, httpClient: MockClient((request) async => http.Response('', 200)));
+    expect(client.isRemote, isTrue);
+    expect(BackendClient.remoteTimeout, greaterThanOrEqualTo(const Duration(seconds: 60)));
+    expect(client.unreachableHint(), contains('acordar'));
+  });
 }

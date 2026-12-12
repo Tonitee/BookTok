@@ -29,7 +29,9 @@ jobs:
           cache: true
       - run: flutter pub get
       # O release usa a chave de debug (app pessoal, instalado à mão).
-      - run: flutter build apk --${{ inputs.build_mode }}
+      # BACKEND_URL (variável do repositório) vira o servidor padrão do app,
+      # ex.: https://api.seudominio.com. Sem ela, o app usa o computador local.
+      - run: flutter build apk --${{ inputs.build_mode }} --dart-define=BACKEND_URL=${{ vars.BACKEND_URL }}
       - name: Renomear APK
         id: apk
         run: |
