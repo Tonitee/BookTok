@@ -6,6 +6,7 @@ using BookTok.Api.Features.Database;
 using BookTok.Api.Features.Identify;
 using BookTok.Api.Features.Security;
 using BookTok.Api.Features.Shelf;
+using BookTok.Api.Features.Social;
 using BookTok.Api.Features.Status;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Http.Features;
@@ -27,6 +28,7 @@ builder.Services.AddCatalog(builder.Configuration);
 builder.Services.AddLidoData(builder.Configuration);
 builder.Services.AddAccounts(builder.Configuration);
 builder.Services.AddIdentify();
+builder.Services.AddSingleton(TimeProvider.System);
 
 // Uploads grandes (quadrinhos e PDFs).
 builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = ConversionEndpoints.MaxUploadBytes);
@@ -75,6 +77,7 @@ api.MapCatalogEndpoints();
 api.MapIdentifyEndpoints();
 api.MapAccountEndpoints();
 api.MapShelfEndpoints();
+api.MapSocialEndpoints();
 
 await app.MigrateLidoDataAsync();
 
