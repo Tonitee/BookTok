@@ -106,7 +106,7 @@ class ShareCard extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.only(top: 6),
                       child: Text(
-                        'BookTok',
+                        'Lido',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,

@@ -52,7 +52,7 @@ final achievements = <Achievement>[
   Achievement(
     id: 'first_session',
     title: 'Primeira página',
-    description: 'Leia pela primeira vez no BookTok.',
+    description: 'Leia pela primeira vez no Lido.',
     icon: Icons.auto_stories,
     target: 1,
     progress: (c) => c.stats.sessions.isEmpty ? 0 : 1,

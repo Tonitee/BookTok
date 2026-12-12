@@ -500,7 +500,7 @@ class _ComicReaderScreenState extends State<ComicReaderScreen> with SingleTicker
       return _Message(
         icon: Icons.sync_alt,
         text: 'Este CBR é um arquivo RAR. Para abrir, ele precisa ser convertido para CBZ '
-            'pelo servidor BookTok (uma vez só).',
+            'pelo servidor do Lido (uma vez só).',
         action: _converting
             ? const CircularProgressIndicator()
             : FilledButton.icon(
