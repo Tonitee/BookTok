@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../library/domain/book_format.dart';
 import 'reading_stats.dart';
+import '../../../app/app_info.dart';
 
 /// Dados de que as conquistas precisam além das sessões.
 class AchievementContext {
@@ -52,7 +53,7 @@ final achievements = <Achievement>[
   Achievement(
     id: 'first_session',
     title: 'Primeira página',
-    description: 'Leia pela primeira vez no BookTok.',
+    description: 'Leia pela primeira vez no $appName.',
     icon: Icons.auto_stories,
     target: 1,
     progress: (c) => c.stats.sessions.isEmpty ? 0 : 1,

@@ -14,6 +14,7 @@ import '../../library/library_controller.dart';
 import '../../library/ui/book_cover.dart';
 import '../../profile/profile_controller.dart';
 import '../domain/quote_post.dart';
+import '../../../app/app_info.dart';
 
 /// Abre a prévia da imagem do post, com o botão de compartilhar.
 Future<void> openPostShare(BuildContext context, QuotePost post) =>
@@ -106,7 +107,7 @@ class ShareCard extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.only(top: 6),
                       child: Text(
-                        'BookTok',
+                        appName,
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,

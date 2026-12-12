@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'home_shell.dart';
+import 'app_info.dart';
 
 /// Fundo neutro do app (sem tingir com a cor do tema), igual em todas as telas.
 const neutralDark = Color(0xFF0E0E10);
@@ -28,7 +29,7 @@ class BookTokApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'BookTok',
+      title: appName,
       debugShowCheckedModeBanner: false,
       theme: _theme(Brightness.light),
       darkTheme: _theme(Brightness.dark),
