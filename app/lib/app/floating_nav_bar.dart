@@ -74,7 +74,7 @@ class _NavButton extends StatelessWidget {
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
-                width: 64,
+                width: 58,
                 height: 48,
                 decoration: ShapeDecoration(
                   shape: const StadiumBorder(),

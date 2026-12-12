@@ -4,9 +4,10 @@ import '../features/catalog/ui/catalog_screen.dart';
 import '../features/home/home_screen.dart';
 import '../features/library/ui/library_screen.dart';
 import '../features/profile/ui/profile_screen.dart';
+import '../features/social/ui/feed_screen.dart';
 import 'floating_nav_bar.dart';
 
-/// Navegação principal do app: início, biblioteca, catálogo e perfil, num menu flutuante.
+/// Navegação principal do app: início, biblioteca, feed, catálogo e perfil, num menu flutuante.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
@@ -22,6 +23,7 @@ class _HomeShellState extends State<HomeShell> {
   static const _items = [
     FloatingNavItem(icon: Icons.home_outlined, selectedIcon: Icons.home, label: 'Início'),
     FloatingNavItem(icon: Icons.local_library_outlined, selectedIcon: Icons.local_library, label: 'Biblioteca'),
+    FloatingNavItem(icon: Icons.forum_outlined, selectedIcon: Icons.forum, label: 'Feed'),
     FloatingNavItem(icon: Icons.travel_explore_outlined, selectedIcon: Icons.travel_explore, label: 'Catálogo'),
     FloatingNavItem(icon: Icons.person_outline, selectedIcon: Icons.person, label: 'Perfil'),
   ];
@@ -31,6 +33,7 @@ class _HomeShellState extends State<HomeShell> {
     final pages = <Widget>[
       HomeScreen(onOpenLibrary: () => setState(() => _index = _libraryTab)),
       const LibraryScreen(),
+      const FeedScreen(),
       const CatalogScreen(),
       const ProfileScreen(),
     ];

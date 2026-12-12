@@ -6,29 +6,30 @@ import '../../library/domain/library_item.dart';
 import '../domain/quote_post.dart';
 import '../posts_controller.dart';
 import 'post_parts.dart';
+import '../../social/data/social_models.dart';
+import '../../social/ui/compose_post_screen.dart';
 
-/// Painel de vidro para publicar um trecho: mostra o trecho, o livro e a
-/// página, e deixa escrever um comentário. Devolve o post criado, ou `null`
-/// se o usuário desistiu.
+/// Publica um trecho selecionado no leitor: abre o editor do feed já com o
+/// livro e a citação. Devolve o post guardado no aparelho (para compartilhar
+/// como imagem), ou `null` se o usuário desistiu.
 Future<QuotePost?> showCreatePostSheet(
   BuildContext context, {
   required LibraryItem item,
   required String quote,
   required QuoteLocation location,
-}) {
+}) async {
   final posts = context.read<PostsController>();
-  return showModalBottomSheet<QuotePost>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    elevation: 0,
-    builder: (ctx) => ChangeNotifierProvider.value(
-      value: posts,
-      child: CreatePostSheet(item: item, quote: cleanQuote(quote), location: location),
-    ),
+  final published = await Navigator.of(context).push<SocialPost>(
+    MaterialPageRoute(builder: (_) => ComposePostScreen(item: item, quote: quote, location: location)),
   );
+  if (published == null) return null;
+  for (final p in posts.posts) {
+    if (p.remoteId == published.id) return p;
+  }
+  return null;
 }
 
+/// Painel antigo de post só no aparelho (mantido para os testes de compartilhamento).
 class CreatePostSheet extends StatefulWidget {
   const CreatePostSheet({super.key, required this.item, required this.quote, required this.location});
 

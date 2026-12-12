@@ -18,6 +18,9 @@ import 'features/profile/data/sessions_repository.dart';
 import 'features/profile/profile_controller.dart';
 import 'features/reader/pdf/pdf_cover.dart';
 import 'features/reader/pdf/pdf_hints.dart';
+import 'features/social/data/social_api.dart';
+import 'features/social/feed_controller.dart';
+import 'features/social/profile_sync.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -41,6 +44,16 @@ Future<void> main() async {
   )..load();
   final sync = ShelfSync(account: account, library: library, sessions: sessions, prefs: prefs);
   profile.addListener(sync.schedule);
+  final socialApi = SocialApi(backend);
+  final feed = FeedController(socialApi);
+  SocialProfileSync(
+    account: account,
+    settings: settings,
+    api: socialApi,
+    prefs: prefs,
+    avatarFile: () => profile.avatarFile,
+    avatarChanges: profile,
+  );
 
   runApp(
     MultiProvider(
@@ -52,6 +65,8 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: library),
         ChangeNotifierProvider.value(value: posts),
         ChangeNotifierProvider.value(value: profile),
+        Provider.value(value: socialApi),
+        ChangeNotifierProvider.value(value: feed),
       ],
       child: const BookTokApp(),
     ),

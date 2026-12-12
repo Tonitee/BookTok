@@ -25,8 +25,8 @@ public sealed record PostDto(Guid Id, string ClientId, AuthorDto Author, BookDto
 public sealed record CommentDto(Guid Id, Guid? ParentId, AuthorDto? Author, string? Text, DateTime CreatedAt, bool Deleted, bool Mine);
 public sealed record FeedPage(IReadOnlyList<PostDto> Posts, DateTime? NextBefore);
 public sealed record PostThread(PostDto Post, IReadOnlyList<CommentDto> Comments);
-public sealed record ProfileDto(Guid Id, string Name, long? AvatarVersion, DateTime Since, ReadingToday Reading, int BooksRead, int TotalMinutes,
-    int PostCount, IReadOnlyList<BookDto> ReadingNow, bool Mine);
+public sealed record ProfileDto(Guid Id, string Name, long? AvatarVersion, DateTime Since, ReadingToday Reading, int BooksRead, int ComicsRead,
+    int TotalMinutes, int PostCount, IReadOnlyList<BookDto> ReadingNow, IReadOnlyList<DayTotal> Days, bool Mine);
 
 public sealed record CreatePostRequest(string? ClientId, Guid? EditionId, CatalogKind? BookKind, string? BookTitle, string? BookAuthor,
     string? Text, string? Quote, string? QuoteNote, string? QuoteLocation);
@@ -68,7 +68,7 @@ public static class SocialEndpoints
     {
         var me = OptionalUser(user);
         var take = Math.Clamp(limit ?? PageSize, 1, 50);
-        var query = Visible(db.Posts, me);
+        var query = Visible(db, me);
         if (before is { } b) query = query.Where(p => p.CreatedAt < Utc(b));
         var posts = await query.OrderByDescending(p => p.CreatedAt).Take(take)
             .Include(p => p.User).Include(p => p.Edition).ThenInclude(e => e!.Work)
@@ -81,7 +81,7 @@ public static class SocialEndpoints
     {
         var me = OptionalUser(user);
         var take = Math.Clamp(limit ?? PageSize, 1, 50);
-        var query = Visible(db.Posts, me).Where(p => p.UserId == id);
+        var query = Visible(db, me).Where(p => p.UserId == id);
         if (before is { } b) query = query.Where(p => p.CreatedAt < Utc(b));
         var posts = await query.OrderByDescending(p => p.CreatedAt).Take(take)
             .Include(p => p.User).Include(p => p.Edition).ThenInclude(e => e!.Work)
@@ -93,7 +93,7 @@ public static class SocialEndpoints
     internal static async Task<IResult> Thread(Guid id, ClaimsPrincipal user, LidoDb db, TimeProvider clock, CancellationToken ct)
     {
         var me = OptionalUser(user);
-        var post = await Visible(db.Posts, me).Where(p => p.Id == id)
+        var post = await Visible(db, me).Where(p => p.Id == id)
             .Include(p => p.User).Include(p => p.Edition).ThenInclude(e => e!.Work)
             .FirstOrDefaultAsync(ct);
         if (post is null) return Results.NotFound();
@@ -180,7 +180,7 @@ public static class SocialEndpoints
         var text = Clean(request.Text, SocialLimits.Comment);
         if (text is null) return Problem("Escreva o comentário.");
         if (request.Text!.Trim().Length > SocialLimits.Comment) return Problem($"O comentário pode ter até {SocialLimits.Comment} caracteres.");
-        if (!await Visible(db.Posts, me).AnyAsync(p => p.Id == id, ct)) return Results.NotFound();
+        if (!await Visible(db, me).AnyAsync(p => p.Id == id, ct)) return Results.NotFound();
         if (request.ParentId is { } parent && !await db.Comments.AnyAsync(c => c.Id == parent && c.PostId == id, ct))
             return Problem("O comentário respondido não existe mais.");
         if (await db.Comments.CountAsync(c => c.PostId == id, ct) >= MaxComments)
@@ -257,16 +257,25 @@ public static class SocialEndpoints
         if (u is null) return Results.NotFound();
         var pulses = await ReadingPulse.ForUsersAsync(db, [id], clock.GetUtcNow().UtcDateTime, ct);
         var avatars = await AvatarVersionsAsync(db, [id], ct);
-        var booksRead = await db.UserBooks.CountAsync(b => b.UserId == id && b.Status == ShelfStatus.Read, ct);
+        var finished = await db.UserBooks.Where(b => b.UserId == id && b.Status == ShelfStatus.Read)
+            .GroupBy(b => b.Edition.Work.Kind).Select(g => new { Kind = g.Key, Count = g.Count() })
+            .ToListAsync(ct);
         var seconds = await db.ReadingSessions.Where(s => s.UserId == id)
             .SumAsync(s => (double?)(s.End - s.Start).TotalSeconds, ct) ?? 0;
-        var posts = await Visible(db.Posts, me).CountAsync(p => p.UserId == id, ct);
+        var since = clock.GetUtcNow().UtcDateTime.AddDays(-ReadingPulse.MaxDays);
+        var recent = await db.ReadingSessions.Where(s => s.UserId == id && s.End >= since)
+            .Select(s => new { s.Start, s.End, s.Pages }).ToListAsync(ct);
+        var days = ReadingPulse.Days(new ReadingPulse.Goals(u.GoalMinutes, u.GoalPages, u.UtcOffsetMinutes),
+            recent.Select(s => (s.Start, s.End, s.Pages)));
+        var posts = await Visible(db, me).CountAsync(p => p.UserId == id, ct);
         var reading = await db.UserBooks.Where(b => b.UserId == id && b.Status == ShelfStatus.Reading)
             .OrderByDescending(b => b.UpdatedAt).Take(10)
             .Include(b => b.Edition).ThenInclude(e => e.Work)
             .ToListAsync(ct);
-        return Results.Ok(new ProfileDto(u.Id, u.DisplayName, avatars.GetValueOrDefault(id), u.CreatedAt, pulses[id], booksRead,
-            (int)(seconds / 60), posts, reading.Select(b => Book(b.Edition)).ToList(), me == id));
+        return Results.Ok(new ProfileDto(u.Id, u.DisplayName, avatars.GetValueOrDefault(id), u.CreatedAt, pulses[id],
+            finished.FirstOrDefault(f => f.Kind == CatalogKind.Book)?.Count ?? 0,
+            finished.FirstOrDefault(f => f.Kind == CatalogKind.Comic)?.Count ?? 0,
+            (int)(seconds / 60), posts, reading.Select(b => Book(b.Edition)).ToList(), days, me == id));
     }
 
     internal static async Task<IResult> UpdateProfile(ProfileUpdate update, ClaimsPrincipal user, LidoDb db, CancellationToken ct)
@@ -319,8 +328,10 @@ public static class SocialEndpoints
         return Results.File(avatar.Jpeg, "image/jpeg");
     }
 
-    private static IQueryable<Post> Visible(IQueryable<Post> posts, Guid? me) =>
-        posts.Where(p => p.HiddenAt == null || p.UserId == me);
+    /// <summary>Posts que [me] pode ver: tira os escondidos por denúncias (menos os seus) e os que ele mesmo denunciou.</summary>
+    private static IQueryable<Post> Visible(LidoDb db, Guid? me) =>
+        db.Posts.Where(p => (p.HiddenAt == null || p.UserId == me) &&
+            (me == null || !db.Reports.Any(r => r.ReporterId == me && r.TargetType == ReportTarget.Post && r.TargetId == p.Id)));
 
     private static async Task<List<PostDto>> ToDtosAsync(LidoDb db, List<Post> posts, Guid? me, TimeProvider clock, CancellationToken ct)
     {

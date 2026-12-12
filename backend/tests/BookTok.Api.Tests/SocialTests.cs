@@ -123,6 +123,9 @@ public class SocialTests : IAsyncLifetime
         Assert.Equal(1, profile.PostCount);
         Assert.False(profile.Mine);
         Assert.Equal(5, profile.TotalMinutes);
+        var day = Assert.Single(profile.Days);
+        Assert.InRange(day.Seconds, 299, 300);
+        Assert.Equal(3, day.Pages);
         var userPosts = (await bia.GetFromJsonAsync<FeedPage>($"/api/users/{anaAuth.User.Id}/posts", Json))!;
         Assert.Single(userPosts.Posts);
 
@@ -163,10 +166,17 @@ public class SocialTests : IAsyncLifetime
             (await c.PostAsJsonAsync("/api/reports", new { targetType = "post", targetId = post.Id, reason = "spam" })).EnsureSuccessStatusCode();
             // Denunciar de novo não conta duas vezes.
             (await c.PostAsJsonAsync("/api/reports", new { targetType = "post", targetId = post.Id })).EnsureSuccessStatusCode();
+            // Quem denunciou para de ver o post na hora.
+            Assert.Empty((await c.GetFromJsonAsync<FeedPage>("/api/feed", Json))!.Posts);
             last = c;
         }
-        Assert.Empty((await last!.GetFromJsonAsync<FeedPage>("/api/feed", Json))!.Posts);
-        Assert.Equal(HttpStatusCode.NotFound, (await last.GetAsync($"/api/posts/{post.Id}")).StatusCode);
+        // Escondido para todo mundo (inclusive quem não denunciou)...
+        var (other, _) = await LidoDatabaseFixture.SignUpAsync(factory, "outra@example.com");
+        Assert.Empty((await other.GetFromJsonAsync<FeedPage>("/api/feed", Json))!.Posts);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"/api/posts/{post.Id}")).StatusCode);
+        Assert.Empty((await factory.CreateClient().GetFromJsonAsync<FeedPage>("/api/feed", Json))!.Posts);
+        _ = last;
+        // ...menos para a autora.
         Assert.Single((await ana.GetFromJsonAsync<FeedPage>("/api/feed", Json))!.Posts);
     }
 
