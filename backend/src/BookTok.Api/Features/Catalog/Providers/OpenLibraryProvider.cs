@@ -55,6 +55,40 @@ public sealed class OpenLibraryProvider(HttpClient http) : ICatalogProvider
         };
     }
 
+    /// <summary>Edição pelo ISBN (<c>/isbn/{isbn}.json</c>), com o id da obra a que pertence. Null se não existir.</summary>
+    public async Task<IsbnEdition?> GetEditionByIsbnAsync(string isbn13, CancellationToken ct)
+    {
+        var e = await http.GetFromJsonSafeAsync<EditionJson>($"isbn/{isbn13}.json", Source, ct, allowNotFound: true);
+        if (e is null || string.IsNullOrWhiteSpace(e.Title)) return null;
+        var workId = e.Works.Select(w => w.Key?.Split('/').Last()).FirstOrDefault(k => k is not null);
+        var coverId = e.Covers.FirstOrDefault(c => c > 0);
+        return new IsbnEdition(
+            Title: e.Subtitle is { Length: > 0 } sub ? $"{e.Title}: {sub}" : e.Title,
+            Publisher: e.Publishers.FirstOrDefault(),
+            Year: ParseYear(e.PublishDate),
+            PageCount: e.NumberOfPages,
+            Language: e.Languages.Select(l => l.Key?.Split('/').Last()).FirstOrDefault(),
+            CoverUrl: coverId > 0 ? CoverUrl(coverId, "L") : null,
+            EditionId: e.Key?.Split('/').Last(),
+            WorkId: workId);
+    }
+
+    public sealed record IsbnEdition(
+        string Title, string? Publisher, int? Year, int? PageCount, string? Language, string? CoverUrl, string? EditionId, string? WorkId);
+
+    private sealed record EditionJson(
+        [property: JsonPropertyName("key")] string? Key,
+        [property: JsonPropertyName("title")] string? Title,
+        [property: JsonPropertyName("subtitle")] string? Subtitle,
+        [property: JsonPropertyName("publish_date")] string? PublishDate,
+        [property: JsonPropertyName("number_of_pages")] int? NumberOfPages)
+    {
+        [JsonPropertyName("publishers")] public List<string> Publishers { get; init; } = [];
+        [JsonPropertyName("covers")] public List<long> Covers { get; init; } = [];
+        [JsonPropertyName("works")] public List<KeyRef> Works { get; init; } = [];
+        [JsonPropertyName("languages")] public List<KeyRef> Languages { get; init; } = [];
+    }
+
     private CatalogItem Map(Doc d, CatalogKind kind) => new()
     {
         Id = $"{IdPrefix}:{d.Key?.Split('/').Last()}",

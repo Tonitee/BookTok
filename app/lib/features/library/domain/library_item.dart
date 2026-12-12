@@ -1,3 +1,4 @@
+import '../../identify/domain/book_identity.dart';
 import 'book_format.dart';
 import 'reading_progress.dart';
 
@@ -14,6 +15,8 @@ class LibraryItem {
     this.author,
     this.coverFileName,
     this.progress,
+    this.hints,
+    this.identity,
   });
 
   final String id;
@@ -36,6 +39,15 @@ class LibraryItem {
   /// Onde o usuário parou, se já abriu o item.
   final ReadingProgress? progress;
 
+  /// Pistas do arquivo (ISBN, série/número...). Null = ainda não lidas (itens antigos).
+  final FileHints? hints;
+
+  /// A que livro do catálogo este arquivo foi ligado. Null = ainda não tentou.
+  final BookIdentity? identity;
+
+  /// Id da edição no catálogo do Lido, quando identificado.
+  String? get editionId => identity?.isMatched == true ? identity!.match!.editionId : null;
+
   ContentKind get kind => format.kind;
 
   LibraryItem copyWith({
@@ -46,6 +58,8 @@ class LibraryItem {
     String? coverFileName,
     int? sizeBytes,
     ReadingProgress? progress,
+    FileHints? hints,
+    BookIdentity? identity,
   }) =>
       LibraryItem(
         id: id,
@@ -58,6 +72,8 @@ class LibraryItem {
         sizeBytes: sizeBytes ?? this.sizeBytes,
         addedAt: addedAt,
         progress: progress ?? this.progress,
+        hints: hints ?? this.hints,
+        identity: identity ?? this.identity,
       );
 
   Map<String, Object?> toJson() => {
@@ -71,6 +87,8 @@ class LibraryItem {
         'sizeBytes': sizeBytes,
         'addedAt': addedAt.toIso8601String(),
         if (progress != null) 'progress': progress!.toJson(),
+        if (hints != null) 'hints': hints!.toJson(),
+        if (identity != null) 'identity': identity!.toJson(),
       };
 
   static LibraryItem? fromJson(Map<String, Object?> json) {
@@ -87,6 +105,8 @@ class LibraryItem {
       sizeBytes: (json['sizeBytes'] as num?)?.toInt() ?? 0,
       addedAt: DateTime.tryParse(json['addedAt'] as String? ?? '') ?? DateTime.now(),
       progress: ReadingProgress.fromJson(json['progress']),
+      hints: FileHints.fromJson(json['hints']),
+      identity: BookIdentity.fromJson(json['identity']),
     );
   }
 }

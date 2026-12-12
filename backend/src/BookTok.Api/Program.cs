@@ -1,7 +1,11 @@
+using BookTok.Api.Features.Accounts;
 using BookTok.Api.Features.Catalog;
 using BookTok.Api.Features.Conversion;
+using BookTok.Api.Features.Data;
 using BookTok.Api.Features.Database;
+using BookTok.Api.Features.Identify;
 using BookTok.Api.Features.Security;
+using BookTok.Api.Features.Shelf;
 using BookTok.Api.Features.Status;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Http.Features;
@@ -20,6 +24,9 @@ if (builder.Configuration.GetConnectionString("Postgres") is { Length: > 0 } pos
 builder.Services.AddProblemDetails();
 builder.Services.AddConversion();
 builder.Services.AddCatalog(builder.Configuration);
+builder.Services.AddLidoData(builder.Configuration);
+builder.Services.AddAccounts(builder.Configuration);
+builder.Services.AddIdentify();
 
 // Uploads grandes (quadrinhos e PDFs).
 builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = ConversionEndpoints.MaxUploadBytes);
@@ -54,6 +61,10 @@ if (app.Environment.IsDevelopment())
     app.UseCors();
 }
 
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseRateLimiter();
+
 app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = check => !check.Tags.Contains("db") });
 app.MapHealthChecks("/health/db", new HealthCheckOptions { Predicate = check => check.Tags.Contains("db") });
 
@@ -61,8 +72,13 @@ var api = app.MapGroup("/api").AddEndpointFilter<ApiKeyEndpointFilter>();
 api.MapStatusEndpoints();
 api.MapConversionEndpoints();
 api.MapCatalogEndpoints();
+api.MapIdentifyEndpoints();
+api.MapAccountEndpoints();
+api.MapShelfEndpoints();
 
-app.Run();
+await app.MigrateLidoDataAsync();
+
+await app.RunAsync();
 
 // Exposto para os testes de integração (WebApplicationFactory).
 public partial class Program;

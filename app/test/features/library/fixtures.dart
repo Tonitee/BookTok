@@ -24,6 +24,7 @@ File writeEpub(
   String title = 'Dom Casmurro',
   String author = 'Machado de Assis',
   String chapter1Extra = '',
+  String extraMetadata = '',
 }) {
   return writeZip(dir, name, {
     'mimetype': utf8.encode('application/epub+zip'),
@@ -37,6 +38,7 @@ File writeEpub(
     <dc:title>$title</dc:title>
     <dc:creator>$author</dc:creator>
     <meta name="cover" content="cover-img"/>
+    $extraMetadata
   </metadata>
   <manifest>
     <item id="cover-img" href="images/capa.png" media-type="image/png"/>
@@ -66,7 +68,7 @@ File writeEpub(
   });
 }
 
-File writeCbz(Directory dir, String name, {bool withComicInfo = true}) {
+File writeCbz(Directory dir, String name, {bool withComicInfo = true, String comicInfoExtra = ''}) {
   return writeZip(dir, name, {
     'pagina10.png': tinyPng,
     'pagina2.png': tinyPng,
@@ -74,6 +76,6 @@ File writeCbz(Directory dir, String name, {bool withComicInfo = true}) {
     '__MACOSX/._pagina1.png': [0, 1, 2],
     if (withComicInfo)
       'ComicInfo.xml': utf8.encode('''<?xml version="1.0"?>
-<ComicInfo><Series>Turma da Mônica</Series><Number>1</Number><Writer>Mauricio de Sousa</Writer></ComicInfo>'''),
+<ComicInfo><Series>Turma da Mônica</Series><Number>1</Number><Writer>Mauricio de Sousa</Writer>$comicInfoExtra</ComicInfo>'''),
   });
 }

@@ -29,7 +29,13 @@ services:
       # Chave que o app manda no cabeçalho X-Api-Key (gerada pelo Render).
       - key: Api__Key
         generateValue: true
-      # URL do Neon (postgresql://...). Pode ficar vazia até o app usar banco.
+      # Segredo que assina os tokens de login. Se faltar, a API deriva um da Api__Key.
+      - key: Auth__JwtKey
+        generateValue: true
+      # Client IDs do OAuth do Google (separados por vírgula). Vazio = botão do Google desligado.
+      - key: Auth__GoogleClientIds
+        sync: false
+      # URL do Neon (postgresql://...). Contas, catálogo próprio e estante ficam aqui.
       - key: ConnectionStrings__Postgres
         sync: false
       - key: Catalog__ComicVine__ApiKey
