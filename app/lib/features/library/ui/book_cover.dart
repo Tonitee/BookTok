@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../domain/book_format.dart';
 import '../domain/library_item.dart';
 import 'library_item_card.dart' show CoverImage;
+import '../../../core/ui/goal_colors.dart';
 
 /// Capa com cara de objeto físico: lombada vincada, brilho de papel, bloco de
 /// páginas aparecendo na lateral e sombra no "chão".
@@ -166,18 +167,17 @@ class FloatingProgressBar extends StatelessWidget {
       label: 'Progresso',
       value: '${(value * 100).round()}%',
       child: Container(
-        height: 5,
+        height: 3,
         decoration: BoxDecoration(
-          color: scheme.surfaceContainerHighest,
+          color: scheme.onSurface.withValues(alpha: 0.10),
           borderRadius: BorderRadius.circular(999),
-          boxShadow: const [BoxShadow(color: Color(0x26000000), blurRadius: 6, offset: Offset(0, 2))],
         ),
         alignment: Alignment.centerLeft,
         child: FractionallySizedBox(
           widthFactor: value.clamp(0, 1).toDouble(),
           heightFactor: 1,
           child: DecoratedBox(
-            decoration: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(999)),
+            decoration: BoxDecoration(color: GoalColors.time(context), borderRadius: BorderRadius.circular(999)),
           ),
         ),
       ),

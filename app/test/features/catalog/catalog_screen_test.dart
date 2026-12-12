@@ -83,7 +83,7 @@ void main() {
     await tester.drag(find.byType(ListView), const Offset(0, -600));
     await tester.pumpAndSettle();
     expect(find.text('Bentinho e Capitu.'), findsOneWidget);
-    expect(find.text('Ficção brasileira'), findsOneWidget);
+    expect(find.textContaining('Ficção brasileira'), findsOneWidget);
   });
 
   testWidgets('trocar para quadrinhos refaz a busca', (tester) async {

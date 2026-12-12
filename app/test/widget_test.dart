@@ -7,8 +7,8 @@ import 'package:booktok/features/library/library_controller.dart';
 import 'package:booktok/features/profile/data/sessions_repository.dart';
 import 'package:booktok/features/profile/profile_controller.dart';
 import 'package:booktok/features/profile/ui/profile_screen.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -44,12 +44,17 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Sua biblioteca está vazia'), findsOneWidget);
-    expect(find.text('Importar'), findsOneWidget);
+    // Começa na tela de início: a semana e o carrossel vazio.
+    expect(find.byKey(const Key('week-goal-card')), findsOneWidget);
+    expect(find.text('Os livros e quadrinhos que você ler esta semana aparecem aqui.'), findsOneWidget);
     expect(find.byTooltip('Catálogo'), findsOneWidget);
     expect(find.byTooltip('Perfil'), findsOneWidget);
-    expect(find.text('Meta de hoje'), findsOneWidget);
     expect(find.byTooltip('Configurações'), findsNothing);
+
+    await tester.tap(find.text('Abrir a biblioteca'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sua biblioteca está vazia'), findsOneWidget);
+    expect(find.byTooltip('Importar'), findsOneWidget);
 
     // Arrastar para o lado troca o filtro: Todos -> Livros -> Quadrinhos e volta.
     final body = find.text('Sua biblioteca está vazia');
@@ -78,7 +83,7 @@ void main() {
       300,
       scrollable: find.descendant(of: find.byType(ProfileScreen), matching: find.byType(Scrollable)).first,
     );
-    expect(find.text('Configurações'), findsOneWidget);
+    expect(find.text('CONFIGURAÇÕES'), findsOneWidget);
     expect(find.text('Quadrinhos da direita para a esquerda'), findsOneWidget);
   });
 }

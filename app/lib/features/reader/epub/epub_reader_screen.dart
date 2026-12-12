@@ -7,11 +7,19 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/app_settings.dart';
+import '../../../core/ui/glass.dart';
 import '../../library/domain/library_item.dart';
 import '../../library/domain/reading_progress.dart';
+import '../../profile/ui/reading_time_tracker.dart';
 import '../../library/library_controller.dart';
+import '../../posts/domain/quote_post.dart';
+import '../../posts/ui/create_post_sheet.dart';
+import '../../posts/ui/share_post.dart';
 import '../widgets/page_curl.dart';
+import '../widgets/quote_selection.dart';
+import '../widgets/selectable_text_layout.dart';
 import '../widgets/reader_overlay.dart';
+import '../widgets/reader_zones.dart';
 import 'epub_document.dart';
 import 'pagination.dart';
 
@@ -31,6 +39,7 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
   final _contentKey = GlobalKey();
   final _focus = FocusNode();
   final _curl = GlobalKey<PageCurlState>();
+  final _pageKey = GlobalKey();
   late final LibraryController _library;
 
   EpubDocument? _doc;
@@ -60,6 +69,12 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
 
   String? _html;
   int _htmlChapter = -1;
+
+  /// Trecho selecionado com o toque longo (para criar um post).
+  QuoteSelection? _selection;
+
+  /// Faixa visível da página, nas coordenadas da página (para a seleção).
+  Rect _visibleRect = Rect.zero;
 
   @override
   void initState() {
@@ -132,6 +147,7 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
   void _markMoved() {
     _position = _positionOfPage(_page) ?? _position;
     _moved = true;
+    ReaderPageNotification('$_chapter:$_page').dispatch(context);
     _scheduleSave();
   }
 
@@ -207,7 +223,12 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
 
   void _showPage(int page) {
     page = page.clamp(0, _starts.length - 1);
-    if (page != _page) setState(() => _page = page);
+    if (page != _page) {
+      setState(() {
+        _page = page;
+        _selection = null;
+      });
+    }
     if (_scroll.hasClients && _scroll.offset != _starts[page]) _scroll.jumpTo(_starts[page]);
   }
 
@@ -239,6 +260,7 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
     final doc = _doc!;
     if (index < 0 || index >= doc.chapterCount) return;
     setState(() {
+      _selection = null;
       _chapter = index;
       _page = 0;
       _starts = const [0];
@@ -292,15 +314,68 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
   /// Vira com a animação da folha.
   void _turn(bool forward) => _curl.currentState?.turn(forward);
 
-  /// Bordas viram a página; o meio mostra/esconde os controles.
+  /// Bordas viram a página; o meio (zona segura) só mostra/esconde os controles.
   void _onTapUp(TapUpDetails details, double width) {
-    final x = details.localPosition.dx / width;
-    if (x < 0.3) {
-      _turn(false);
-    } else if (x > 0.7) {
-      _turn(true);
-    } else {
-      setState(() => _chrome = !_chrome);
+    if (_selection != null) return setState(() => _selection = null);
+    switch (ReaderZones.of(details.localPosition.dx, width)) {
+      case ReaderZone.previous:
+        _turn(false);
+      case ReaderZone.next:
+        _turn(true);
+      case ReaderZone.center:
+        setState(() => _chrome = !_chrome);
+    }
+  }
+
+  // ---------- Seleção de trechos ----------
+
+  void _onLongPressStart(LongPressStartDetails d) {
+    final host = _pageKey.currentContext?.findRenderObject();
+    final content = _contentKey.currentContext?.findRenderObject();
+    if (host is! RenderBox || content is! RenderBox) return;
+    final layout = ParagraphTextLayout.of(host: host, content: content, visible: _visibleRect);
+    final selection = QuoteSelection.start(layout, host.globalToLocal(d.globalPosition));
+    if (selection == null) return;
+    HapticFeedback.selectionClick();
+    setState(() => _selection = selection);
+  }
+
+  void _onLongPressMove(LongPressMoveUpdateDetails d) {
+    final sel = _selection;
+    final host = _pageKey.currentContext?.findRenderObject();
+    if (sel == null || !sel.dragging || host is! RenderBox) return;
+    setState(() => _selection = sel.extendTo(host.globalToLocal(d.globalPosition)));
+  }
+
+  void _onLongPressEnd(LongPressEndDetails d) {
+    final sel = _selection;
+    if (sel != null && sel.dragging) setState(() => _selection = sel.settled());
+  }
+
+  Future<void> _createPost(String quote) async {
+    final doc = _doc;
+    final sel = _selection;
+    if (doc == null || sel == null) return;
+    // Como na barra da biblioteca: quanto do livro foi lido até o fim desta página.
+    final end = _contentHeight <= 0
+        ? 1.0
+        : (_page + 1 < _starts.length ? _starts[_page + 1] / _contentHeight : 1.0).clamp(0.0, 1.0);
+    final percent = doc.bookFraction(_chapter, end);
+    final location = QuoteLocation(
+      label: 'Capítulo ${_chapter + 1} · ${(percent * 100).round()}%',
+      chapter: _chapter,
+      percent: percent,
+      textOffset: sel.range.start,
+    );
+    setState(() => _selection = null);
+    final post = await showCreatePostSheet(context, item: widget.item, quote: quote, location: location);
+    if (post != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Post publicado no seu perfil'),
+          action: SnackBarAction(label: 'Compartilhar', onPressed: () => openPostShare(context, post)),
+        ),
+      );
     }
   }
 
@@ -369,10 +444,18 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
         final visible = _page + 1 < _starts.length ? _starts[_page + 1] - start : pageHeight;
         final muted = colors.text.withValues(alpha: 0.5);
 
+        _visibleRect = Rect.fromLTWH(0, top, constraints.maxWidth, visible.clamp(0, pageHeight > 0 ? pageHeight : 0));
+        final selection = _selection;
+
         final page = GestureDetector(
           behavior: HitTestBehavior.translucent,
           onTapUp: (d) => _onTapUp(d, constraints.maxWidth),
+          // Segurar o dedo sobre o texto seleciona um trecho para virar post.
+          onLongPressStart: _onLongPressStart,
+          onLongPressMoveUpdate: _onLongPressMove,
+          onLongPressEnd: _onLongPressEnd,
           child: Stack(
+            key: _pageKey,
             children: [
               Positioned(
                 top: top,
@@ -442,11 +525,22 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
                   ),
                 ),
               ),
+              if (selection != null)
+                Positioned.fill(
+                  child: QuoteSelectionLayer(
+                    selection: selection,
+                    color: _selectionColor,
+                    onChanged: (s) => setState(() => _selection = s),
+                    onDismiss: () => setState(() => _selection = null),
+                    onCreatePost: _createPost,
+                  ),
+                ),
             ],
           ),
         );
         return PageCurl(
           key: _curl,
+          enabled: selection == null,
           canTurn: _canTurn,
           onTurn: _turnNow,
           paperColor: colors.background,
@@ -488,12 +582,18 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
   void _showAppearance() {
     showModalBottomSheet<void>(
       context: context,
-      showDragHandle: true,
+      // Painel de vidro flutuando acima da ilha do leitor; o texto continua visível.
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.transparent,
+      elevation: 0,
       builder: (ctx) =>
           ChangeNotifierProvider.value(value: context.read<AppSettings>(), child: const _AppearanceSheet()),
     );
   }
 }
+
+/// Realce dos trechos selecionados (lilás, como a meta de tempo).
+const _selectionColor = Color(0xFF8E7CF0);
 
 class _AppearanceSheet extends StatelessWidget {
   const _AppearanceSheet();
@@ -501,38 +601,100 @@ class _AppearanceSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<AppSettings>();
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final muted = scheme.onSurfaceVariant;
+    final label = theme.textTheme.bodySmall?.copyWith(color: muted);
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
+        // Fica logo acima da ilha de controles do leitor.
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 96),
+        child: GlassSurface(
+          borderRadius: BorderRadius.circular(28),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Tamanho do texto'),
-                const Spacer(),
-                IconButton(
-                  onPressed: () => settings.setFontScale(settings.fontScale - 0.1),
-                  icon: const Icon(Icons.text_decrease),
+                Text('Tema', style: label),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    for (final (i, t) in ReaderTheme.values.indexed) ...[
+                      if (i > 0) const SizedBox(width: 10),
+                      Expanded(child: _ThemeSwatch(theme: t, selected: settings.readerTheme == t)),
+                    ],
+                  ],
                 ),
-                Text('${(settings.fontScale * 100).round()}%'),
-                IconButton(
-                  onPressed: () => settings.setFontScale(settings.fontScale + 0.1),
-                  icon: const Icon(Icons.text_increase),
+                const SizedBox(height: 16),
+                Text('Tamanho do texto · ${(settings.fontScale * 100).round()}%', style: label),
+                Row(
+                  children: [
+                    Text('A', style: TextStyle(fontFamily: serifFamily, fontSize: 13, color: scheme.onSurface)),
+                    Expanded(
+                      child: Slider(
+                        value: settings.fontScale.clamp(0.7, 2.0),
+                        min: 0.7,
+                        max: 2.0,
+                        divisions: 13,
+                        onChanged: settings.setFontScale,
+                      ),
+                    ),
+                    Text('A', style: TextStyle(fontFamily: serifFamily, fontSize: 22, color: scheme.onSurface)),
+                  ],
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            SegmentedButton<ReaderTheme>(
-              segments: const [
-                ButtonSegment(value: ReaderTheme.light, label: Text('Claro')),
-                ButtonSegment(value: ReaderTheme.sepia, label: Text('Sépia')),
-                ButtonSegment(value: ReaderTheme.dark, label: Text('Escuro')),
-              ],
-              selected: {settings.readerTheme},
-              onSelectionChanged: (s) => settings.setReaderTheme(s.first),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Amostra de um tema do leitor: a cor da página com o nome em serifa.
+class _ThemeSwatch extends StatelessWidget {
+  const _ThemeSwatch({required this.theme, required this.selected});
+
+  final ReaderTheme theme;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = _ReaderColors.of(theme);
+    final scheme = Theme.of(context).colorScheme;
+    final name = switch (theme) {
+      ReaderTheme.light => 'Claro',
+      ReaderTheme.sepia => 'Sépia',
+      ReaderTheme.dark => 'Escuro',
+    };
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: GestureDetector(
+        onTap: () => context.read<AppSettings>().setReaderTheme(theme),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          height: 48,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: colors.background,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: selected ? scheme.primary : scheme.onSurface.withValues(alpha: 0.12),
+              width: selected ? 2 : 1,
             ),
-          ],
+          ),
+          child: Text(
+            name,
+            style: TextStyle(
+              fontFamily: serifFamily,
+              fontSize: 14,
+              color: colors.text,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+            ),
+          ),
         ),
       ),
     );

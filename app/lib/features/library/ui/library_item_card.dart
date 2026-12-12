@@ -2,46 +2,72 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/ui/cover_anchor.dart';
+import '../../../core/ui/glass.dart';
+
 import '../domain/book_format.dart';
 import '../domain/library_item.dart';
 import 'book_cover.dart';
 
-class LibraryItemCard extends StatelessWidget {
+/// Retângulo, em coordenadas globais, do widget dono de [key].
+Rect? globalRectOf(GlobalKey key) {
+  final box = key.currentContext?.findRenderObject() as RenderBox?;
+  if (box == null || !box.hasSize) return null;
+  return box.localToGlobal(Offset.zero) & box.size;
+}
+
+class LibraryItemCard extends StatefulWidget {
   const LibraryItemCard({super.key, required this.item, required this.cover, required this.onTap, this.onLongPress});
 
   final LibraryItem item;
   final File? cover;
-  final VoidCallback onTap;
+  /// Toque no item; recebe onde a capa está na tela (para a animação de abrir).
+  final ValueChanged<Rect?> onTap;
   final VoidCallback? onLongPress;
 
-  /// Fração lida (0 a 1), ou null se nunca foi aberto. Hoje vem de [LibraryItem.progress].
-  double? get progress => item.progress?.fraction;
+  @override
+  State<LibraryItemCard> createState() => _LibraryItemCardState();
+}
+
+class _LibraryItemCardState extends State<LibraryItemCard> {
+  final _coverKey = GlobalKey();
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final progress = this.progress;
+    final item = widget.item;
+    // Fração lida (0 a 1), ou null se nunca foi aberto.
+    final progress = item.progress?.fraction;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      onLongPress: onLongPress,
+      onTap: () => widget.onTap(globalRectOf(_coverKey)),
+      onLongPress: widget.onLongPress,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
             child: Align(
               alignment: Alignment.bottomCenter,
-              child: AspectRatio(aspectRatio: 2 / 3, child: BookCover(item: item, cover: cover)),
+              child: AspectRatio(
+                key: _coverKey,
+                aspectRatio: 2 / 3,
+                child: CoverAnchor(itemId: item.id, child: BookCover(item: item, cover: widget.cover)),
+              ),
             ),
           ),
           const SizedBox(height: 12),
           // Espaço sempre reservado para as capas ficarem alinhadas na grade.
           SizedBox(
-            height: 5,
+            height: 3,
             child: progress != null && progress > 0 ? FloatingProgressBar(value: progress) : null,
           ),
           const SizedBox(height: 10),
-          Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleSmall),
+          Text(
+            item.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleSmall?.copyWith(fontFamily: serifFamily, fontWeight: FontWeight.w700, height: 1.25),
+          ),
           Text(
             item.author ?? '',
             maxLines: 1,

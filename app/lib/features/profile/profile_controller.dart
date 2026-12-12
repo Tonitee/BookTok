@@ -1,7 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
+import 'package:path/path.dart' as p;
 
 import '../../core/app_settings.dart';
 import '../library/domain/book_format.dart';
+import '../library/domain/library_item.dart';
 import '../library/library_controller.dart';
 import 'data/reading_reminders.dart';
 import 'data/sessions_repository.dart';
@@ -37,14 +42,87 @@ class ProfileController extends ChangeNotifier {
   ReadingStats get stats => _stats;
 
   Duration get dailyGoal => Duration(minutes: settings.dailyGoalMinutes);
+  int get dailyGoalPages => settings.dailyGoalPages;
+
+  /// Meta do dia completa: tempo e páginas.
+  DailyGoal get goal => DailyGoal(time: dailyGoal, pages: dailyGoalPages);
+
   Duration get today => _stats.onDay(clock());
-  bool get goalMetToday => dailyGoal > Duration.zero && today >= dailyGoal;
+  int get pagesToday => _stats.pagesOnDay(clock());
+  bool get goalMetToday => goal.isSet && _stats.goalMetOn(clock(), goal);
 
-  /// Progresso da meta de hoje, de 0 a 1.
-  double get goalProgress =>
-      dailyGoal <= Duration.zero ? 0 : (today.inSeconds / dailyGoal.inSeconds).clamp(0, 1).toDouble();
+  /// Progresso da meta de tempo de hoje, de 0 a 1.
+  double get goalProgress => goal.timeProgress(today);
 
-  int get streak => _stats.currentStreak(clock());
+  /// Progresso da meta de páginas de hoje, de 0 a 1.
+  double get pagesProgress => goal.pagesProgress(pagesToday);
+
+  /// Ofensiva: dias seguidos batendo a meta (tempo e páginas).
+  int get streak => _stats.currentStreak(clock(), goal);
+
+  /// Domingo da semana atual.
+  DateTime get weekStart => weekStartOf(clock());
+
+  /// Itens lidos nesta semana, do mais recente para o mais antigo.
+  List<ItemReadingTime> get readThisWeek {
+    final start = weekStart;
+    return _stats.recentItems(start, DateTime(start.year, start.month, start.day + 7));
+  }
+
+  /// Progresso da meta de tempo (0 a 1) num dia. Sem meta, qualquer leitura conta como dia cumprido.
+  double goalProgressOn(DateTime day) {
+    final read = _stats.onDay(day);
+    if (dailyGoal <= Duration.zero) return read >= ReadingStats.streakMinimum ? 1 : 0;
+    return goal.timeProgress(read);
+  }
+
+  /// Progresso da meta de páginas (0 a 1) num dia.
+  double pagesProgressOn(DateTime day) => goal.pagesProgress(_stats.pagesOnDay(day));
+
+  /// Nome do cartão do Perfil.
+  String get name => settings.profileName;
+
+  Future<void> setName(String value) async {
+    await settings.setProfileName(value);
+    notifyListeners();
+  }
+
+  /// Foto do perfil, guardada ao lado das sessões. `null` sem foto.
+  File? get avatar => _avatarFile.existsSync() ? _avatarFile : null;
+
+  /// Muda a cada troca de foto, para a imagem ser recarregada.
+  int get avatarVersion => _avatarVersion;
+  int _avatarVersion = 0;
+
+  File get _avatarFile => File(p.join(repository.root.path, 'avatar'));
+
+  /// Copia a imagem em [path] como foto do perfil.
+  Future<void> setAvatar(String path) async {
+    await repository.root.create(recursive: true);
+    await File(path).copy(_avatarFile.path);
+    await _avatarChanged();
+  }
+
+  Future<void> removeAvatar() async {
+    if (_avatarFile.existsSync()) await _avatarFile.delete();
+    await _avatarChanged();
+  }
+
+  Future<void> _avatarChanged() async {
+    await FileImage(_avatarFile).evict();
+    _avatarVersion++;
+    notifyListeners();
+  }
+
+  /// Último livro ou quadrinho lido que ainda está na biblioteca.
+  ({LibraryItem item, DateTime when})? get lastRead {
+    final sorted = [..._stats.sessions]..sort((a, b) => b.end.compareTo(a.end));
+    for (final s in sorted) {
+      final item = library.items.where((i) => i.id == s.itemId).firstOrNull;
+      if (item != null) return (item: item, when: s.end);
+    }
+    return null;
+  }
 
   int finishedCount(ContentKind kind) =>
       library.items.where((i) => i.kind == kind && (i.progress?.finished ?? false)).length;
@@ -52,7 +130,7 @@ class ProfileController extends ChangeNotifier {
   List<AchievementStatus> get achievementStatuses => evaluateAchievements(
     AchievementContext(
       stats: _stats,
-      dailyGoal: dailyGoal,
+      dailyGoal: goal,
       finishedBooks: finishedCount(ContentKind.book),
       finishedComics: finishedCount(ContentKind.comic),
     ),
@@ -93,6 +171,12 @@ class ProfileController extends ChangeNotifier {
     await syncReminders();
   }
 
+  Future<void> setDailyGoalPages(int pages) async {
+    await settings.setDailyGoalPages(pages);
+    notifyListeners();
+    await syncReminders();
+  }
+
   /// Liga ou desliga os lembretes. Ao ligar, pede permissão; devolve `false`
   /// se ela foi negada.
   Future<bool> setRemindersEnabled(bool value) async {
@@ -115,9 +199,13 @@ class ProfileController extends ChangeNotifier {
     notifyListeners();
   }
 
-  String get reminderBody => settings.dailyGoalMinutes > 0
-      ? 'Que tal ler um pouco? Sua meta é de ${settings.dailyGoalMinutes} min por dia.'
-      : 'Que tal ler um pouco hoje?';
+  String get reminderBody {
+    final parts = [
+      if (settings.dailyGoalMinutes > 0) '${settings.dailyGoalMinutes} min',
+      if (settings.dailyGoalPages > 0) '${settings.dailyGoalPages} páginas',
+    ];
+    return parts.isEmpty ? 'Que tal ler um pouco hoje?' : 'Que tal ler um pouco? Sua meta é de ${parts.join(' e ')} por dia.';
+  }
 
   Future<void> testReminder() => reminders.showNow(reminderBody);
 

@@ -6,8 +6,11 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Virada de página com a folha curvando em volta de um cilindro e seguindo o
-/// dedo, como no Play Livros.
+import 'page_bend.dart';
+import 'reader_zones.dart';
+
+/// Virada de página com a folha inteira se curvando em 3D e seguindo o dedo,
+/// como no Play Livros (desenho em page_bend.dart).
 ///
 /// Funciona com qualquer leitor que mostre uma página por vez: no começo da
 /// virada tira uma "foto" da página atual, pede ao leitor para ir para a
@@ -23,6 +26,7 @@ class PageCurl extends StatefulWidget {
     this.enabled = true,
     this.rightToLeft = false,
     this.paperColor = Colors.white,
+    this.centerSafeZone = true,
   });
 
   /// A página atual (o leitor de verdade).
@@ -43,6 +47,10 @@ class PageCurl extends StatefulWidget {
 
   /// Cor do verso da folha.
   final Color paperColor;
+
+  /// Arrastos que começam no centro da tela (a zona segura, ver
+  /// [ReaderZones]) não viram a página; só os que começam nas bordas.
+  final bool centerSafeZone;
 
   @override
   State<PageCurl> createState() => PageCurlState();
@@ -97,10 +105,8 @@ class PageCurlState extends State<PageCurl> with SingleTickerProviderStateMixin 
 
   double get _w => _size.width;
   double get _h => _size.height;
-  double get _maxRadius => _w * 0.11;
-
-  /// Onde o dedo virtual precisa chegar para a folha sair toda da tela.
-  double get _farX => -(_w + math.pi * _maxRadius + 24);
+  /// Onde a borda da folha precisa chegar para ela sair toda da tela.
+  double get _farX => -(_w + 1);
 
   Offset _mirror(Offset p) => widget.rightToLeft ? Offset(_w - p.dx, p.dy) : p;
 
@@ -135,6 +141,10 @@ class PageCurlState extends State<PageCurl> with SingleTickerProviderStateMixin 
   void _onDragStart(DragStartDetails d) {
     _fastForward();
     if (_phase != _Phase.idle) {
+      _dragStart = null;
+      return;
+    }
+    if (widget.centerSafeZone && ReaderZones.isCenter(d.localPosition.dx, _size.width)) {
       _dragStart = null;
       return;
     }
@@ -341,12 +351,13 @@ class PageCurlState extends State<PageCurl> with SingleTickerProviderStateMixin 
             ? null
             : CustomPaint(
                 size: _size,
-                painter: CurlPainter(
+                painter: PageBendPainter(
                   turning: turning,
                   base: _base,
                   pixelRatio: _pixelRatio,
-                  grab: _grab,
-                  finger: _virtual,
+                  edgeX: _virtual.dx,
+                  fingerY: _virtual.dy,
+                  edgeLeads: _forward,
                   mirror: widget.rightToLeft,
                   paperColor: widget.paperColor,
                 ),
@@ -417,7 +428,8 @@ class CurlGeometry {
   }
 }
 
-@visibleForTesting
+/// Desenha a folha [turning] enrolando por cima de [base] (também usado pela
+/// capa macia ao abrir um livro, em book_open_route.dart).
 class CurlPainter extends CustomPainter {
   CurlPainter({
     required this.turning,

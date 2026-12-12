@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:booktok/features/reader/widgets/page_bend.dart';
 import 'package:booktok/features/reader/widgets/page_curl.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -22,6 +23,39 @@ void main() {
       expect(pos, const Offset(20, 300));
       expect(theta, 0);
       expect(CurlGeometry(const Offset(400, 600), const Offset(400, 600), 400).isFlat, isTrue);
+    });
+  });
+
+  group('PageBendGeometry', () {
+    const size = Size(400, 800);
+
+    test('progresso 0 = folha deitada, sem deformação', () {
+      final mesh = PageBendGeometry(size: size, progress: 0, fingerY: 700, edgeLeads: true).mesh(8, 8);
+      for (final (c, r) in [(0, 0), (4, 3), (8, 8)]) {
+        final p = mesh.position(c, r);
+        expect(p.dx, closeTo(400 * c / 8, 0.01));
+        expect(p.dy, closeTo(800 * r / 8, 0.01));
+      }
+    });
+
+    test('progresso 1 = folha virada, toda fora da tela à esquerda', () {
+      final mesh = PageBendGeometry(size: size, progress: 1, fingerY: 700, edgeLeads: true).mesh(8, 8);
+      for (var c = 1; c <= 8; c++) {
+        expect(mesh.position(c, 4).dx, lessThan(0));
+      }
+    });
+
+    test('a borda livre acompanha o ponto pedido; a folha inteira se curva', () {
+      for (final x in [350.0, 200.0, 0.0, -250.0]) {
+        final t = PageBendGeometry.progressForEdge(size: size, x: x, fingerY: 700, edgeLeads: true);
+        final geo = PageBendGeometry(size: size, progress: t, fingerY: 700, edgeLeads: true);
+        expect(geo.edgeX(t), closeTo(x, 1));
+      }
+      // No meio da virada, até o meio da página já saiu do plano.
+      final geo = PageBendGeometry(size: size, progress: 0.4, fingerY: 700, edgeLeads: true);
+      expect(geo.angle(0.4, 0.5), greaterThan(0.3));
+      // Linhas longe do dedo atrasam (é o que inclina o texto).
+      expect(geo.rowProgress(0), lessThan(geo.rowProgress(700)));
     });
   });
 
@@ -53,12 +87,12 @@ void main() {
 
     testWidgets('arrastar até o fim vira; a folha some depois', (tester) async {
       await tester.pumpWidget(host());
-      await tester.fling(find.byType(PageCurl), const Offset(-300, 0), 1500);
+      await tester.flingFrom(const Offset(760, 300), const Offset(-300, 0), 1500);
       await tester.pumpAndSettle();
       expect(page, 3);
       expect(find.text('página 3'), findsOneWidget);
       expect(
-        find.byType(CustomPaint).evaluate().where((e) => (e.widget as CustomPaint).painter is CurlPainter),
+        find.byType(CustomPaint).evaluate().where((e) => (e.widget as CustomPaint).painter is PageBendPainter),
         isEmpty,
       );
     });
@@ -79,16 +113,27 @@ void main() {
 
     testWidgets('voltar: arrastar para a direita traz a página anterior', (tester) async {
       await tester.pumpWidget(host());
-      await tester.fling(find.byType(PageCurl), const Offset(300, 0), 1500);
+      await tester.flingFrom(const Offset(40, 300), const Offset(300, 0), 1500);
       await tester.pumpAndSettle();
       expect(page, 1);
     });
 
     testWidgets('mangá: arrastar para a direita avança', (tester) async {
       await tester.pumpWidget(host(rtl: true));
-      await tester.fling(find.byType(PageCurl), const Offset(300, 0), 1500);
+      await tester.flingFrom(const Offset(40, 300), const Offset(300, 0), 1500);
       await tester.pumpAndSettle();
       expect(page, 3);
+    });
+
+    testWidgets('zona segura: arrastar a partir do centro não vira a página', (tester) async {
+      await tester.pumpWidget(host());
+      await tester.flingFrom(const Offset(400, 300), const Offset(-300, 0), 1500);
+      await tester.pumpAndSettle();
+      expect(page, 2);
+      expect(turns, isEmpty);
+      await tester.flingFrom(const Offset(400, 300), const Offset(300, 0), 1500);
+      await tester.pumpAndSettle();
+      expect(page, 2);
     });
 
     testWidgets('turn() anima e não passa do fim', (tester) async {

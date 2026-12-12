@@ -1,17 +1,22 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/ui/glass.dart';
+import '../../../core/ui/goal_colors.dart';
 import '../../library/domain/book_format.dart';
 import '../domain/achievements.dart';
 import '../domain/reading_stats.dart';
+import '../../posts/ui/posts_section.dart';
 import '../../settings/settings_section.dart';
 import '../profile_controller.dart';
 import 'period_format.dart';
+import 'profile_card.dart';
+import 'reading_heatmap.dart';
 
 enum StatsPeriod { day, month, year }
 
-/// Perfil: resumo, leituras por dia/mês/ano, meta diária, conquistas,
-/// lembretes e, no fim, as configurações do app.
+/// Perfil: cartão com foto e resumo, mapa dos dias lidos, publicações (trechos), leituras por dia/mês/ano, conquistas e, mais
+/// embaixo, metas diárias, lembretes e as configurações do app.
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
@@ -21,107 +26,71 @@ class ProfileScreen extends StatelessWidget {
     final width = MediaQuery.sizeOf(context).width;
     final sidePadding = width > 640 ? (width - 640) / 2 : 0.0;
     return Scaffold(
-      appBar: AppBar(title: const Text('Perfil')),
       body: profile.loading
           ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              // Em telas largas (tablet/desktop) mantém a largura de celular.
-              padding: EdgeInsets.fromLTRB(sidePadding, 0, sidePadding, 32 + MediaQuery.paddingOf(context).bottom),
-              children: const [
-                _Summary(),
-                _SectionTitle('Leituras'),
-                _PeriodStats(),
-                _SectionTitle('Meta diária'),
-                _GoalSection(),
-                _AchievementsSection(),
-                _SectionTitle('Lembretes'),
-                _RemindersSection(),
-                _SectionTitle('Configurações'),
-                SettingsSection(),
-              ],
+          : SafeArea(
+              bottom: false,
+              child: ListView(
+                // Em telas largas (tablet/desktop) mantém a largura de celular.
+                padding: EdgeInsets.fromLTRB(sidePadding, 0, sidePadding, 110 + MediaQuery.paddingOf(context).bottom),
+                children: const [
+                  ScreenHeader(title: 'Perfil'),
+                  ProfileCard(),
+                  ReadingHeatmap(),
+                  PostsSection(),
+                  SizedBox(height: 22),
+                  _PeriodStats(),
+                  _AchievementsSection(),
+                  _SectionTitle('Metas diárias'),
+                  _SectionCard(child: _GoalSection()),
+                  _SectionTitle('Lembretes'),
+                  _SectionCard(child: _RemindersSection()),
+                  _SectionTitle('Configurações'),
+                  _SectionCard(child: SettingsSection()),
+                ],
+              ),
             ),
     );
   }
 }
 
+/// Rótulo pequeno em caixa alta acima dos cartões de ajustes.
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.text, {this.trailing});
+  const _SectionTitle(this.text);
 
   final String text;
-  final String? trailing;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(text, style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.primary)),
-          ),
-          if (trailing != null) Text(trailing!, style: theme.textTheme.labelLarge),
-        ],
+      padding: const EdgeInsets.fromLTRB(24, 28, 24, 8),
+      child: Text(
+        text.toUpperCase(),
+        style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant, letterSpacing: 1),
       ),
     );
   }
 }
 
-class _Summary extends StatelessWidget {
-  const _Summary();
+/// Cartão neutro, um tom acima do fundo.
+class _SectionCard extends StatelessWidget {
+  const _SectionCard({required this.child});
+
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final profile = context.watch<ProfileController>();
-    final stats = profile.stats;
-    final tiles = <(IconData, String, String)>[
-      (Icons.timer_outlined, formatDuration(stats.total), 'lidos no total'),
-      (Icons.whatshot, '${profile.streak}', profile.streak == 1 ? 'dia seguido' : 'dias seguidos'),
-      (Icons.emoji_events_outlined, '${stats.longestStreak}', 'recorde de dias'),
-      (Icons.menu_book, '${profile.finishedCount(ContentKind.book)}', 'livros terminados'),
-      (Icons.auto_stories, '${profile.finishedCount(ContentKind.comic)}', 'quadrinhos terminados'),
-      (Icons.calendar_month, '${stats.daysRead}', 'dias com leitura'),
-    ];
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: GridView.count(
-        crossAxisCount: 3,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        mainAxisSpacing: 8,
-        crossAxisSpacing: 8,
-        childAspectRatio: 1.15,
-        children: [for (final (icon, value, label) in tiles) _StatTile(icon: icon, value: value, label: label)],
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: scheme.onSurface.withValues(alpha: 0.07)),
       ),
-    );
-  }
-}
-
-class _StatTile extends StatelessWidget {
-  const _StatTile({required this.icon, required this.value, required this.label});
-
-  final IconData icon;
-  final String value;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Card(
-      margin: EdgeInsets.zero,
-      color: theme.colorScheme.surfaceContainerHigh,
-      child: Padding(
-        padding: const EdgeInsets.all(8),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 20, color: theme.colorScheme.primary),
-            const SizedBox(height: 4),
-            FittedBox(child: Text(value, style: theme.textTheme.titleMedium)),
-            Text(label, textAlign: TextAlign.center, maxLines: 2, style: theme.textTheme.bodySmall),
-          ],
-        ),
-      ),
+      child: Material(type: MaterialType.transparency, child: child),
     );
   }
 }
@@ -164,16 +133,15 @@ class _PeriodStatsState extends State<_PeriodStats> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: SegmentedButton<StatsPeriod>(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: GlassSegmentedSelector<StatsPeriod>(
             segments: const [
-              ButtonSegment(value: StatsPeriod.day, label: Text('Dia')),
-              ButtonSegment(value: StatsPeriod.month, label: Text('Mês')),
-              ButtonSegment(value: StatsPeriod.year, label: Text('Ano')),
+              GlassSegment(value: StatsPeriod.day, label: 'Dia'),
+              GlassSegment(value: StatsPeriod.month, label: 'Mês'),
+              GlassSegment(value: StatsPeriod.year, label: 'Ano'),
             ],
-            selected: {_period},
-            showSelectedIcon: false,
-            onSelectionChanged: (s) => setState(() => _period = s.first),
+            selected: _period,
+            onChanged: (p) => setState(() => _period = p),
           ),
         ),
         Padding(
@@ -188,11 +156,15 @@ class _PeriodStatsState extends State<_PeriodStats> {
               Expanded(
                 child: Column(
                   children: [
-                    Text(label, style: theme.textTheme.titleSmall),
+                    Text(label, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
                     Text(
                       formatDuration(total, seconds: true),
                       key: const Key('period-total'),
-                      style: theme.textTheme.headlineSmall,
+                      style: theme.textTheme.headlineSmall?.copyWith(fontFamily: serifFamily, fontWeight: FontWeight.w700),
+                    ),
+                    Text(
+                      '${stats.pagesBetween(from, to)} páginas',
+                      style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                     ),
                   ],
                 ),
@@ -238,11 +210,18 @@ class _PeriodStatsState extends State<_PeriodStats> {
             ListTile(
               dense: true,
               leading: Icon(item.kind == ContentKind.comic ? Icons.auto_stories : Icons.menu_book),
-              title: Text(item.title.isEmpty ? 'Sem título' : item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+              title: Text(
+                item.title.isEmpty ? 'Sem título' : item.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontFamily: serifFamily, fontWeight: FontWeight.w700),
+              ),
               subtitle: Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: LinearProgressIndicator(
                   value: item.time.inSeconds / items.first.time.inSeconds,
+                  color: GoalColors.time(context),
+                  backgroundColor: theme.colorScheme.onSurface.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(4),
                 ),
               ),
@@ -271,7 +250,6 @@ class _BarChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final max = values.fold(goal ?? Duration.zero, (a, b) => b > a ? b : a);
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
@@ -298,8 +276,8 @@ class _BarChart extends StatelessWidget {
                               child: Container(
                                 decoration: BoxDecoration(
                                   color: goal != null && goal! > Duration.zero && values[i] >= goal!
-                                      ? scheme.primary
-                                      : scheme.primary.withValues(alpha: 0.45),
+                                      ? GoalColors.time(context)
+                                      : GoalColors.time(context).withValues(alpha: 0.45),
                                   borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
                                 ),
                               ),
@@ -326,55 +304,115 @@ class _BarChart extends StatelessWidget {
 class _GoalSection extends StatelessWidget {
   const _GoalSection();
 
-  static const options = [0, 5, 10, 15, 20, 30, 45, 60, 90, 120];
+  static const minuteOptions = [0, 5, 10, 15, 20, 30, 45, 60, 90, 120];
+  static const pageOptions = [0, 5, 10, 15, 20, 30, 50, 75, 100];
 
   @override
   Widget build(BuildContext context) {
     final profile = context.watch<ProfileController>();
     final minutes = profile.settings.dailyGoalMinutes;
-    final daysMet = profile.stats.daysMeetingGoal(profile.dailyGoal);
+    final pages = profile.dailyGoalPages;
+    final daysMet = profile.stats.daysMeetingGoal(profile.goal);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _GoalTile(
+          icon: Icons.schedule,
+          color: GoalColors.time(context),
+          title: minutes == 0 ? 'Sem meta de tempo' : '$minutes min por dia',
+          subtitle: 'Hoje: ${formatDuration(profile.today)}',
+          progress: minutes == 0 ? null : profile.goalProgress,
+          onTap: () => _pick(context, 'Meta diária de tempo', minuteOptions, minutes, (m) => m == 0 ? 'Sem meta' : '$m min',
+              profile.setDailyGoal),
+        ),
+        _GoalTile(
+          icon: Icons.menu_book_outlined,
+          color: GoalColors.pages(context),
+          title: pages == 0 ? 'Sem meta de páginas' : '$pages páginas por dia',
+          subtitle: 'Hoje: ${profile.pagesToday} ${profile.pagesToday == 1 ? 'página' : 'páginas'}',
+          progress: pages == 0 ? null : profile.pagesProgress,
+          onTap: () => _pick(context, 'Meta diária de páginas', pageOptions, pages,
+              (p) => p == 0 ? 'Sem meta' : '$p páginas', profile.setDailyGoalPages),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+          child: Text(
+            profile.goal.isSet
+                ? 'A ofensiva conta os dias em que as duas metas foram cumpridas. Cumprida em $daysMet ${daysMet == 1 ? 'dia' : 'dias'}.'
+                : 'Defina uma meta para acompanhar na tela inicial.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _pick(BuildContext context, String title, List<int> options, int current, String Function(int) label,
+      Future<void> Function(int) save) async {
+    final chosen = await showDialog<int>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(title),
+        children: [
+          for (final o in options)
+            ListTile(
+              title: Text(label(o)),
+              trailing: o == current ? const Icon(Icons.check) : null,
+              onTap: () => Navigator.pop(context, o),
+            ),
+        ],
+      ),
+    );
+    if (chosen != null) await save(chosen);
+  }
+}
+
+class _GoalTile extends StatelessWidget {
+  const _GoalTile({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.subtitle,
+    required this.progress,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String subtitle;
+  final double? progress;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
     return Column(
       children: [
         ListTile(
-          leading: const Icon(Icons.flag_outlined),
-          title: Text(minutes == 0 ? 'Sem meta' : '$minutes min por dia'),
-          subtitle: Text(
-            minutes == 0
-                ? 'Defina uma meta para acompanhar na tela inicial'
-                : 'Cumprida em $daysMet ${daysMet == 1 ? 'dia' : 'dias'} · hoje: ${formatDuration(profile.today)}',
+          leading: Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(shape: BoxShape.circle, color: color.withValues(alpha: 0.14)),
+            child: Icon(icon, color: color, size: 20),
           ),
+          title: Text(title),
+          subtitle: Text(subtitle),
           trailing: const Icon(Icons.edit_outlined),
-          onTap: () => _pick(context, profile, minutes),
+          onTap: onTap,
         ),
-        if (minutes > 0)
+        if (progress != null)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: LinearProgressIndicator(
-              value: profile.goalProgress,
+              value: progress,
               minHeight: 8,
+              color: color,
+              backgroundColor: color.withValues(alpha: 0.2),
               borderRadius: BorderRadius.circular(4),
             ),
           ),
       ],
     );
-  }
-
-  Future<void> _pick(BuildContext context, ProfileController profile, int current) async {
-    final chosen = await showDialog<int>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: const Text('Meta diária de leitura'),
-        children: [
-          for (final m in options)
-            ListTile(
-              title: Text(m == 0 ? 'Sem meta' : '$m min'),
-              trailing: m == current ? const Icon(Icons.check) : null,
-              onTap: () => Navigator.pop(context, m),
-            ),
-        ],
-      ),
-    );
-    if (chosen != null) await profile.setDailyGoal(chosen);
   }
 }
 
@@ -383,22 +421,39 @@ class _AchievementsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final statuses = context.watch<ProfileController>().achievementStatuses;
     final unlocked = statuses.where((s) => s.unlocked).length;
+    // Desbloqueadas primeiro.
+    final ordered = [...statuses.where((s) => s.unlocked), ...statuses.where((s) => !s.unlocked)];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _SectionTitle('Conquistas', trailing: '$unlocked de ${statuses.length}'),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: GridView.extent(
-            maxCrossAxisExtent: 110,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 8,
-            crossAxisSpacing: 8,
-            childAspectRatio: 0.85,
-            children: [for (final s in statuses) _AchievementTile(s)],
+          padding: const EdgeInsets.fromLTRB(22, 24, 22, 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Conquistas',
+                  style: theme.textTheme.titleLarge?.copyWith(fontFamily: serifFamily, fontWeight: FontWeight.w700),
+                ),
+              ),
+              Text(
+                '$unlocked de ${statuses.length}',
+                style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(
+          height: 100,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: ordered.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 6),
+            itemBuilder: (_, i) => _AchievementTile(ordered[i]),
           ),
         ),
       ],
@@ -416,21 +471,28 @@ class _AchievementTile extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final a = status.achievement;
-    return Card(
-      margin: EdgeInsets.zero,
-      color: status.unlocked ? scheme.secondaryContainer : scheme.surfaceContainerLow,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+    return SizedBox(
+      width: 78,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: () => _details(context),
-        child: Padding(
-          padding: const EdgeInsets.all(8),
+        child: Opacity(
+          opacity: status.unlocked ? 1 : 0.45,
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(
-                status.unlocked ? a.icon : Icons.lock_outline,
-                size: 32,
-                color: status.unlocked ? Colors.amber.shade700 : scheme.outline,
+              Container(
+                width: 58,
+                height: 58,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: scheme.surfaceContainer,
+                  border: Border.all(color: scheme.onSurface.withValues(alpha: 0.08)),
+                ),
+                child: Icon(
+                  status.unlocked ? a.icon : Icons.lock_outline,
+                  size: 26,
+                  color: status.unlocked ? Colors.amber.shade600 : scheme.outline,
+                ),
               ),
               const SizedBox(height: 6),
               Text(
@@ -438,12 +500,8 @@ class _AchievementTile extends StatelessWidget {
                 textAlign: TextAlign.center,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelMedium,
+                style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
               ),
-              if (!status.unlocked) ...[
-                const SizedBox(height: 6),
-                LinearProgressIndicator(value: status.fraction, borderRadius: BorderRadius.circular(4)),
-              ],
             ],
           ),
         ),

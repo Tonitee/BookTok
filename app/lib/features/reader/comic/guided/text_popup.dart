@@ -31,6 +31,9 @@ Rect popupRectFor(Rect source, Size viewport, EdgeInsets padding, {double maxSca
 /// Destaque no estilo do Google Play Livros: o trecho com texto (balão,
 /// recordatório, onomatopeia) recortado da página e mostrado ampliado por
 /// cima dela, crescendo a partir do lugar onde está.
+///
+/// [progress] vai de 0 (o trecho no próprio lugar, igual à página) a 1
+/// (ampliado): quem anima é a leitura guiada, que segue o dedo no swipe.
 class TextPopup extends StatelessWidget {
   const TextPopup({
     super.key,
@@ -39,6 +42,7 @@ class TextPopup extends StatelessWidget {
     required this.aspectRatio,
     required this.region,
     this.padding = EdgeInsets.zero,
+    this.progress = 1,
   });
 
   final ImageProvider image;
@@ -46,6 +50,7 @@ class TextPopup extends StatelessWidget {
   final double aspectRatio;
   final NRect region;
   final EdgeInsets padding;
+  final double progress;
 
   @override
   Widget build(BuildContext context) {
@@ -58,64 +63,64 @@ class TextPopup extends StatelessWidget {
     );
     final target = popupRectFor(source, viewport, padding);
 
+    final t = progress.clamp(0.0, 1.0);
+    if (t <= 0) return const SizedBox.shrink();
+    final rect = Rect.lerp(source, target, t)!;
+    final scale = rect.width / source.width;
     return IgnorePointer(
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: 1),
-        duration: const Duration(milliseconds: 260),
-        curve: Curves.easeOutCubic,
-        builder: (context, t, _) {
-          final rect = Rect.lerp(source, target, t)!;
-          final scale = rect.width / source.width;
-          return Stack(
-            children: [
-              Positioned.fromRect(
-                rect: rect,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(14),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.45 * t),
-                        blurRadius: 24,
-                        offset: const Offset(0, 8),
+      // Nos primeiros instantes o trecho ainda coincide com a página: aparece
+      // aos poucos para o canto arredondado não "pular".
+      child: Opacity(
+        opacity: (t * 5).clamp(0.0, 1.0),
+        child: Stack(
+          children: [
+            Positioned.fromRect(
+              rect: rect,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.45 * t),
+                      blurRadius: 24,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: Stack(
+                    clipBehavior: Clip.hardEdge,
+                    children: [
+                      // A página inteira ampliada, deslocada para o trecho caber na caixa.
+                      Positioned(
+                        left: (page.left - source.left) * scale,
+                        top: (page.top - source.top) * scale,
+                        width: page.width * scale,
+                        height: page.height * scale,
+                        child: Image(
+                          image: image,
+                          fit: BoxFit.fill,
+                          filterQuality: FilterQuality.high,
+                          gaplessPlayback: true,
+                        ),
+                      ),
+                      // Borda fina clara, como vidro.
+                      Positioned.fill(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: Colors.white.withValues(alpha: 0.5 * t), width: 1),
+                          ),
+                        ),
                       ),
                     ],
                   ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: Stack(
-                      clipBehavior: Clip.hardEdge,
-                      children: [
-                        // A página inteira ampliada, deslocada para o trecho caber na caixa.
-                        Positioned(
-                          left: (page.left - source.left) * scale,
-                          top: (page.top - source.top) * scale,
-                          width: page.width * scale,
-                          height: page.height * scale,
-                          child: Image(
-                            image: image,
-                            fit: BoxFit.fill,
-                            filterQuality: FilterQuality.high,
-                            gaplessPlayback: true,
-                          ),
-                        ),
-                        // Borda fina clara, como vidro.
-                        Positioned.fill(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: Colors.white.withValues(alpha: 0.5 * t), width: 1),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                 ),
               ),
-            ],
-          );
-        },
+            ),
+          ],
+        ),
       ),
     );
   }

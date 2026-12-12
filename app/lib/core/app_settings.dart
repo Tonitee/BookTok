@@ -20,14 +20,15 @@ class AppSettings extends ChangeNotifier {
   static const _kFontScale = 'reader.fontScale';
   static const _kReaderTheme = 'reader.theme';
   static const _kComicRtl = 'comic.rightToLeft';
-  static const _kGuided = 'comic.guided';
   static const _kGuidedBalloons = 'comic.guidedBalloons';
   static const _kGuidedStyle = 'comic.guidedStyle';
   static const _kDailyGoal = 'profile.dailyGoalMinutes';
+  static const _kDailyPages = 'profile.dailyGoalPages';
   static const _kReminders = 'profile.reminders';
   static const _kReminderMinutes = 'profile.reminderMinutes';
   static const _kReminderSkip = 'profile.reminderSkipIfGoalMet';
   static const _kSeenAchievements = 'profile.seenAchievements';
+  static const _kProfileName = 'profile.name';
 
   /// Endereço do servidor de produção, definido no build:
   /// `flutter build apk --dart-define=BACKEND_URL=https://api.seudominio.com`.
@@ -89,14 +90,6 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Leitura guiada: aproxima quadro a quadro.
-  bool get comicGuided => _prefs.getBool(_kGuided) ?? false;
-
-  Future<void> setComicGuided(bool value) async {
-    await _prefs.setBool(_kGuided, value);
-    notifyListeners();
-  }
-
   /// Estilo da leitura guiada: 'popup' (texto ampliado por cima da página),
   /// 'balloons' (quadros e textos) ou 'panels' (só quadros).
   String get guidedStyle {
@@ -116,6 +109,22 @@ class AppSettings extends ChangeNotifier {
 
   Future<void> setDailyGoalMinutes(int value) async {
     await _prefs.setInt(_kDailyGoal, value.clamp(0, 600));
+    notifyListeners();
+  }
+
+  /// Nome mostrado no cartão do Perfil (vazio = ainda não escolhido).
+  String get profileName => _prefs.getString(_kProfileName) ?? '';
+
+  Future<void> setProfileName(String value) async {
+    await _prefs.setString(_kProfileName, value.trim());
+    notifyListeners();
+  }
+
+  /// Meta diária de páginas (0 = sem meta de páginas).
+  int get dailyGoalPages => _prefs.getInt(_kDailyPages) ?? 20;
+
+  Future<void> setDailyGoalPages(int value) async {
+    await _prefs.setInt(_kDailyPages, value.clamp(0, 1000));
     notifyListeners();
   }
 

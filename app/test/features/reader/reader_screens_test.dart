@@ -5,11 +5,15 @@ import 'package:booktok/core/backend_client.dart';
 import 'package:booktok/features/library/data/library_repository.dart';
 import 'package:booktok/features/library/domain/library_item.dart';
 import 'package:booktok/features/library/library_controller.dart';
+import 'package:booktok/features/posts/data/posts_repository.dart';
+import 'package:booktok/features/posts/posts_controller.dart';
+import 'package:booktok/features/reader/widgets/quote_selection.dart';
 import 'package:booktok/features/reader/comic/comic_reader_screen.dart';
+import 'package:booktok/features/reader/comic/guided/guided_overlay.dart';
+import 'package:booktok/features/reader/comic/guided/guided_steps.dart';
 import 'package:booktok/features/reader/comic/guided/text_popup.dart';
 import 'package:booktok/features/reader/epub/epub_reader_screen.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
@@ -22,6 +26,7 @@ void main() {
   late Directory sources;
   late LibraryController library;
   late AppSettings settings;
+  late PostsController posts;
 
   setUp(() async {
     sources = Directory.systemTemp.createTempSync('booktok_rs_src_');
@@ -33,6 +38,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     settings = await AppSettings.load();
     library = LibraryController(LibraryRepository(libDir));
+    posts = PostsController(PostsRepository(Directory('${libDir.path}/profile')));
   });
 
   Widget host(Widget child) => MultiProvider(
@@ -40,6 +46,7 @@ void main() {
           ChangeNotifierProvider.value(value: settings),
           Provider(create: (_) => BackendClient(settings)),
           ChangeNotifierProvider.value(value: library),
+          ChangeNotifierProvider.value(value: posts),
         ],
         child: MaterialApp(home: child),
       );
@@ -88,6 +95,50 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   });
 
+  testWidgets('EPUB: segurar o dedo seleciona um trecho e cria um post ligado ao livro', (tester) async {
+    final item = await import(tester, writeEpub(sources, 'dom.epub'));
+    await tester.pumpWidget(host(EpubReaderScreen(item: item, filePath: library.fileFor(item).path)));
+    await settleIo(tester);
+    await tester.pump(const Duration(milliseconds: 500));
+
+    // Toque no centro (zona segura) só esconde/mostra os controles.
+    final size = tester.getSize(find.byType(EpubReaderScreen));
+    await tester.tapAt(Offset(size.width / 2, size.height / 2));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Capítulo 1 de 2'), findsOneWidget);
+
+    final text = find.textContaining('Uma noite destas', findRichText: true);
+    final start = tester.getTopLeft(text) + const Offset(6, 12);
+    final gesture = await tester.startGesture(start);
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(find.byType(QuoteSelectionLayer), findsOneWidget);
+    await gesture.moveBy(const Offset(120, 0));
+    await tester.pump();
+    await gesture.up();
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('quote-create-post')));
+    await tester.pumpAndSettle();
+    expect(find.text('Novo post'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('post-comment')), 'Que começo!');
+    await tester.tap(find.byKey(const Key('post-publish')));
+    await settleIo(tester);
+    await tester.pumpAndSettle();
+
+    final post = posts.posts.single;
+    expect(post.quote, startsWith('Uma noite'));
+    expect(post.comment, 'Que começo!');
+    expect(post.itemId, item.id);
+    expect(post.bookTitle, 'Dom Casmurro');
+    expect(post.bookAuthor, 'Machado de Assis');
+    expect(post.location.label, startsWith('Capítulo 1'));
+    expect(find.byType(QuoteSelectionLayer), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await settleIo(tester);
+    await tester.pump(const Duration(seconds: 3));
+  });
+
   testWidgets('EPUB em páginas: só o que cabe na tela, virando entre capítulos', (tester) async {
     final long = List.generate(60, (i) => '<p>Parágrafo $i de um capítulo bem comprido, para ocupar várias telas.</p>').join();
     final item = await import(tester, writeEpub(sources, 'longo.epub', chapter1Extra: long));
@@ -122,7 +173,8 @@ void main() {
     }
 
     // Deslizar também vira; voltando do capítulo 2 cai na última página do 1.
-    await tester.fling(find.byType(EpubReaderScreen), const Offset(-300, 0), 1000);
+    // (a partir da borda; arrastar no centro é a zona segura e não vira).
+    await tester.flingFrom(Offset(size.width - 40, size.height / 2), const Offset(-300, 0), 1000);
     await tester.pump();
     expect(footer(), '3 de $total');
     for (var i = 3; i <= total; i++) {
@@ -215,9 +267,9 @@ void main() {
     var item = await import(tester, writeCbz(sources, 'hq.cbz'));
     await tester.pumpWidget(host(ComicReaderScreen(item: item)));
     await tester.pump();
-    await tester.drag(find.byType(PageView), const Offset(-600, 0));
+    await tester.dragFrom(tester.getTopRight(find.byType(PageView)) + const Offset(-20, 300), const Offset(-600, 0));
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(PageView), const Offset(-600, 0));
+    await tester.dragFrom(tester.getTopRight(find.byType(PageView)) + const Offset(-20, 300), const Offset(-600, 0));
     await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox());
     await waitFor(tester, () => library.visibleItems.single.progress?.position == 2);
@@ -237,7 +289,7 @@ void main() {
     await tester.pump();
 
     expect(find.byType(PageView), findsOneWidget);
-    await tester.drag(find.byType(PageView), const Offset(-600, 0));
+    await tester.dragFrom(tester.getTopRight(find.byType(PageView)) + const Offset(-20, 300), const Offset(-600, 0));
     await tester.pumpAndSettle();
 
     await tester.pumpWidget(const SizedBox());
@@ -255,7 +307,16 @@ void main() {
     expect(find.text('Converter para CBZ'), findsOneWidget);
   });
 
-  testWidgets('leitura guiada detecta os quadros e avança quadro a quadro', (tester) async {
+  /// Swipe vertical no meio da tela (para cima = próximo texto).
+  Future<void> swipe(WidgetTester tester, {required bool up}) async {
+    await tester.dragFrom(tester.getCenter(find.byType(PageView)), Offset(0, up ? -300 : 300));
+    // A virada da folha espera alguns quadros antes de animar.
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+  }
+
+  testWidgets('swipe vertical aproxima quadro a quadro (estilo "Só quadros")', (tester) async {
     // Página com dois quadros empilhados (borda preta, interior cinza).
     final page = img.Image(width: 300, height: 450);
     img.fill(page, color: img.ColorRgb8(255, 255, 255));
@@ -265,59 +326,100 @@ void main() {
     }
     final png = img.encodePng(page);
     final cbz = writeZip(sources, 'guiada.cbz', {'p1.png': png, 'p2.png': png});
-    await settings.setComicGuided(true);
     await settings.setGuidedStyle('panels');
 
     final item = await import(tester, cbz);
     await tester.pumpWidget(host(ComicReaderScreen(item: item)));
     await tester.pump();
     await tester.tapAt(tester.getCenter(find.byType(PageView)));
-    await waitFor(tester, () => find.textContaining('quadros · passo').evaluate().isNotEmpty);
-    expect(find.text('2 quadros · passo 1 de 3'), findsOneWidget);
+    await waitFor(tester, () => find.text('2 quadros · deslize para cima').evaluate().isNotEmpty);
+    expect(find.byType(GuidedOverlay), findsNothing);
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('2 quadros · passo 2 de 3'), findsOneWidget);
+    await swipe(tester, up: true);
+    expect(find.text('passo 1 de 2'), findsOneWidget);
+    final zoom = tester.widget<Transform>(
+      find.descendant(of: find.byType(GuidedOverlay), matching: find.byType(Transform)).first,
+    );
+    expect(zoom.transform.getMaxScaleOnAxis(), greaterThan(1.5));
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-    await tester.pump(const Duration(milliseconds: 500));
+    await swipe(tester, up: true);
+    expect(find.text('passo 2 de 2'), findsOneWidget);
+    // Depois do último quadro: só a página, ainda na 1.
+    await swipe(tester, up: true);
+    expect(find.text('1/2'), findsOneWidget);
+    expect(find.byType(GuidedOverlay), findsNothing);
+    // Mais um swipe passa para a próxima página.
+    await swipe(tester, up: true);
     expect(find.text('2/2'), findsOneWidget);
+    expect(find.text('passo 1 de 2'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Desligar leitura guiada'));
-    await tester.pump();
-    expect(settings.comicGuided, isFalse);
+    // Para baixo: volta ao começo da página 2 (limpa) e depois à página 1.
+    await swipe(tester, up: false);
+    expect(find.text('2 quadros · deslize para cima'), findsOneWidget);
+    await swipe(tester, up: false);
+    expect(find.text('1/2'), findsOneWidget);
+    expect(find.text('passo 2 de 2'), findsOneWidget);
+
     await tester.pumpWidget(const SizedBox());
     await settleIo(tester);
   });
 
-  testWidgets('texto em destaque: a página fica parada e o texto aparece ampliado', (tester) async {
+  testWidgets('texto em destaque: swipe para cima amplia o texto sem escurecer a página', (tester) async {
     final page = img.Image(width: 600, height: 900);
     img.fill(page, color: img.ColorRgb8(150, 150, 150));
     img.fillRect(page, x1: 150, y1: 150, x2: 450, y2: 260, color: img.ColorRgb8(255, 255, 255));
     img.drawString(page, 'ONDE VOCE', font: img.arial24, x: 210, y: 170, color: img.ColorRgb8(0, 0, 0));
     img.drawString(page, 'ESTAVA ONTEM?', font: img.arial24, x: 190, y: 205, color: img.ColorRgb8(0, 0, 0));
-    final cbz = writeZip(sources, 'destaque.cbz', {'p1.png': img.encodePng(page)});
-    await settings.setComicGuided(true);
+    final cbz = writeZip(sources, 'destaque.cbz', {'p1.png': img.encodePng(page), 'p2.png': img.encodePng(page)});
     expect(settings.guidedStyle, 'popup');
 
     final item = await import(tester, cbz);
     await tester.pumpWidget(host(ComicReaderScreen(item: item)));
     await tester.pump();
     await tester.tapAt(tester.getCenter(find.byType(PageView)));
-    await waitFor(tester, () => find.text('1 texto nesta página').evaluate().isNotEmpty);
+    await waitFor(tester, () => find.text('1 texto · deslize para cima').evaluate().isNotEmpty);
     expect(find.byType(TextPopup), findsNothing);
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+    await swipe(tester, up: true);
     expect(find.text('texto 1 de 1'), findsOneWidget);
     expect(find.byType(TextPopup), findsOneWidget);
     // O destaque é maior que o trecho original e fica sobre ele.
     final box = tester.getRect(find.descendant(of: find.byType(TextPopup), matching: find.byType(ClipRRect)));
     expect(box.width, greaterThan(tester.getSize(find.byType(PageView)).width * 0.4));
+    // Nada escurece a página.
+    expect(
+      find.byWidgetPredicate((w) => w is ColoredBox && w.color.a > 0 && w.color.a < 1 && w.color.r == 0),
+      findsNothing,
+    );
+
+    // Swipe a mais: só a página; o seguinte vira a página.
+    await swipe(tester, up: true);
+    expect(find.byType(TextPopup), findsNothing);
+    expect(find.text('1/2'), findsOneWidget);
+    await swipe(tester, up: true);
+    expect(find.text('2/2'), findsOneWidget);
+    expect(find.byType(TextPopup), findsOneWidget);
+
+    // Swipe horizontal continua virando a página.
+    await tester.dragFrom(tester.getTopLeft(find.byType(PageView)) + const Offset(20, 300), const Offset(600, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('1/2'), findsOneWidget);
+    expect(find.byType(TextPopup), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
     await settleIo(tester);
+  });
+
+  test('guidedMove: um swipe a mais mostra só a página antes de trocar de página', () {
+    expect(guidedMove(step: 0, count: 2, forward: true), (pageDelta: 0, step: 1));
+    expect(guidedMove(step: 2, count: 2, forward: true), (pageDelta: 0, step: 3));
+    expect(guidedMove(step: 3, count: 2, forward: true).pageDelta, 1);
+    expect(guidedMove(step: 1, count: 2, forward: false), (pageDelta: 0, step: 0));
+    expect(guidedMove(step: 0, count: 2, forward: false).pageDelta, -1);
+    expect(guidedMove(step: 3, count: 2, forward: false), (pageDelta: 0, step: 2));
+    expect(guidedMove(step: 0, count: 0, forward: true).pageDelta, 1);
+    expect(guidedLanding(count: 3, forward: true), 1);
+    expect(guidedLanding(count: 3, forward: false), 3);
+    expect(guidedLanding(count: 0, forward: false), 0);
   });
 }

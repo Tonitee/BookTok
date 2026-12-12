@@ -7,6 +7,14 @@ import '../../library/domain/library_item.dart';
 import '../domain/reading_session.dart';
 import '../profile_controller.dart';
 
+/// Avisa o [ReadingTimeTracker] que o leitor mostrou uma página. [page]
+/// identifica a página (ex.: número no PDF, "capítulo:página" no EPUB).
+class ReaderPageNotification extends Notification {
+  const ReaderPageNotification(this.page);
+
+  final Object page;
+}
+
 /// Conta o tempo de leitura enquanto [child] (um leitor) está aberto.
 ///
 /// Só conta com o app em primeiro plano, e para de contar depois de
@@ -41,6 +49,12 @@ class _ReadingTimeTrackerState extends State<ReadingTimeTracker> {
   DateTime? _segmentStart;
   late DateTime _lastActivity;
 
+  /// Páginas já mostradas nesta abertura do leitor.
+  final _seenPages = <Object>{};
+
+  /// Páginas novas ainda não entregues numa sessão.
+  int _pendingPages = 0;
+
   DateTime _now() => (widget.clock ?? DateTime.now)();
 
   @override
@@ -54,8 +68,28 @@ class _ReadingTimeTrackerState extends State<ReadingTimeTracker> {
     _timer = Timer.periodic(const Duration(seconds: 15), (_) => _tick());
   }
 
+  Animation<double>? _routeAnimation;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final animation = ModalRoute.of(context)?.animation;
+    if (animation == _routeAnimation) return;
+    _routeAnimation?.removeStatusListener(_onRouteStatus);
+    _routeAnimation = animation?..addStatusListener(_onRouteStatus);
+  }
+
+  /// O leitor começou a fechar: entrega a sessão já, para o Início reordenar
+  /// as capas antes de a capa do livro voltar para o lugar dela.
+  void _onRouteStatus(AnimationStatus status) {
+    if (status != AnimationStatus.reverse) return;
+    _flush(_activeEnd());
+    _segmentStart = null;
+  }
+
   @override
   void dispose() {
+    _routeAnimation?.removeStatusListener(_onRouteStatus);
     _flush(_activeEnd());
     _timer?.cancel();
     HardwareKeyboard.instance.removeHandler(_onKey);
@@ -117,17 +151,36 @@ class _ReadingTimeTrackerState extends State<ReadingTimeTracker> {
     final start = _segmentStart;
     if (start == null || !end.isAfter(start)) return;
     widget.onSession(
-      ReadingSession(itemId: widget.item.id, title: widget.item.title, kind: widget.item.kind, start: start, end: end),
+      ReadingSession(
+        itemId: widget.item.id,
+        title: widget.item.title,
+        kind: widget.item.kind,
+        start: start,
+        end: end,
+        pages: _pendingPages,
+      ),
     );
+    _pendingPages = 0;
     _segmentStart = end;
   }
 
+  bool _onPage(ReaderPageNotification n) {
+    if (_seenPages.add(n.page)) {
+      _pendingPages++;
+      _activity();
+    }
+    return true;
+  }
+
   @override
-  Widget build(BuildContext context) => Listener(
-    behavior: HitTestBehavior.translucent,
-    onPointerDown: (_) => _activity(),
-    onPointerMove: (_) => _activity(),
-    onPointerSignal: (_) => _activity(),
-    child: widget.child,
+  Widget build(BuildContext context) => NotificationListener<ReaderPageNotification>(
+    onNotification: _onPage,
+    child: Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) => _activity(),
+      onPointerMove: (_) => _activity(),
+      onPointerSignal: (_) => _activity(),
+      child: widget.child,
+    ),
   );
 }

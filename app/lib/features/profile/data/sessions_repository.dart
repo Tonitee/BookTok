@@ -57,8 +57,9 @@ class SessionsRepository {
       list[list.lastIndexOf(last)] = last.copyWith(
         title: session.title,
         end: session.end.isAfter(last.end) ? session.end : last.end,
+        pages: last.pages + session.pages,
       );
-    } else if (session.duration >= minimumSession) {
+    } else if (session.duration >= minimumSession || session.pages > 0) {
       list.add(session);
     } else {
       return List.unmodifiable(list);

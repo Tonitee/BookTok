@@ -137,7 +137,10 @@ void main() {
   group('todo texto vira alvo', () {
     img.Image panelPage() => page(panels: [(20, 20, 580, 880)]);
 
-    test('onomatopeia clara com contorno em fundo colorido', () {
+    // Onomatopeia grande e solta no desenho deixou de ser alvo: letras
+    // grandes de contraste médio eram justamente o que fazia a leitura guiada
+    // dar zoom em janelas, óculos e estampas (testado no Daredevil #3).
+    test('onomatopeia clara com contorno em fundo colorido não vira alvo', () {
       final image = panelPage();
       img.fillRect(image, x1: 23, y1: 23, x2: 577, y2: 877, color: img.ColorRgb8(120, 60, 140));
       // Letras claras com contorno escuro, como um "WHUMP".
@@ -145,9 +148,7 @@ void main() {
         img.drawString(image, 'BLAM', font: img.arial48, x: 200 + dx, y: 400 + dy, color: img.ColorRgb8(20, 10, 30));
       }
       img.drawString(image, 'BLAM', font: img.arial48, x: 200, y: 400, color: img.ColorRgb8(255, 200, 220));
-      final targets = balloonsOf(detector.analyze(gridOf(image)));
-      expect(targets, hasLength(1));
-      expect(targets.single.centerY, closeTo(425 / 900, 0.04));
+      expect(balloonsOf(detector.analyze(gridOf(image))), isEmpty);
     });
 
     test('texto claro numa tela escura', () {
@@ -223,9 +224,9 @@ void main() {
   }
 
   // Página real enviada pelo Antonio (print de tela do celular, com faixas
-  // pretas): 9 quadros, balões, onomatopeias (WHUMP, DEEEET) e texto numa
-  // tela de celular; camisa florida e multidão não podem virar alvo.
-  test('página real: zoom em todo texto, na ordem, e nada mais', () {
+  // pretas): 9 quadros, balões e texto numa tela de celular; camisa
+  // florida, multidão e onomatopeias (WHUMP, DEEEET) não viram alvo.
+  test('página real: um alvo por balão, na ordem, e nada mais', () {
     final bytes = File('test/fixtures/guided/pagina-real.jpg').readAsBytesSync();
     final layout = detector.analyzeImageBytes(bytes);
     expect(layout.panels, hasLength(9));
@@ -233,17 +234,17 @@ void main() {
     for (var i = 0; i < 9; i++) {
       expect((layout.panels[i].rect.centerX * 3).floor(), i % 3, reason: 'coluna do quadro $i');
     }
-    expect([for (final p in layout.panels) p.balloons.length], [1, 2, 2, 1, 1, 1, 1, 1, 1]);
+    expect([for (final p in layout.panels) p.balloons.length], [1, 3, 1, 1, 1, 2, 1, 1, 1]);
 
     // Um ponto de cada texto (em fração da página), por quadro e na ordem.
     const texts = [
       [(0.217, 0.195)], // COME ON, MATT...
-      [(0.437, 0.229), (0.574, 0.288)], // MATT / mensagem
-      [(0.853, 0.172), (0.834, 0.21)], // 'SCUSE ME... / WHUMP
+      [(0.53, 0.28)], // mensagem na tela do celular
+      [(0.853, 0.172)], // 'SCUSE ME...
       [(0.195, 0.408)], // PLEASE PICK UP...
-      [(0.518, 0.42), (0.58, 0.445)], // HI, YOU'VE REACHED... + DEEEET
-      [(0.829, 0.428), (0.885, 0.47)], // HEY, IT'S ME + BUT, UH...
-      [(0.103, 0.652), (0.173, 0.68)], // DEEET + SORRY TO BUG YOU...
+      [(0.518, 0.42)], // HI, YOU'VE REACHED...
+      [(0.81, 0.425), (0.885, 0.47)], // HEY, IT'S ME / BUT, UH... (dois balões colados)
+      [(0.173, 0.68)], // SORRY TO BUG YOU...
       [(0.493, 0.662)], // ...I'M STARTING TO GET A BIT WORRIED.
       [(0.845, 0.78)], // CAN YOU LET ME KNOW...
     ];
@@ -253,7 +254,7 @@ void main() {
       for (final (x, y) in texts[i]) {
         final index = targets.indexWhere((t) => t.left <= x && x <= t.right && t.top <= y && y <= t.bottom);
         expect(index, isNot(-1), reason: 'texto em ($x, $y) no quadro $i');
-        expect(index, greaterThanOrEqualTo(last), reason: 'ordem no quadro $i');
+        expect(index, greaterThan(last), reason: 'ordem (e um alvo por balão) no quadro $i');
         last = index;
       }
     }
